@@ -190,16 +190,28 @@ struct GameRowRings: View {
     }
 }
 
-/// Rows on the ground, split by hairlines inset to the text. With `onNearEnd`, the list asks
-/// for more rows while the last few are still coming into view, so scrolling never stops at a
-/// button.
+/// Rows on the ground, split by hairlines inset to the text, in one column or, on a wide
+/// screen, two. With `onNearEnd`, the list asks for more rows while the last few are still
+/// coming into view, so scrolling never stops at a button.
 struct GameList: View {
     let entries: [GameListEntry]
+    var columns = 1
     var onNearEnd: (() -> Void)?
 
     var body: some View {
-        LazyVStack(spacing: 0) {
-            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+        if columns > 1 {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 40, alignment: .top), count: columns),
+                      spacing: 0) {
+                rows
+            }
+        } else {
+            LazyVStack(spacing: 0) { rows }
+        }
+    }
+
+    private var rows: some View {
+        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+            VStack(spacing: 0) {
                 // Two targets side by side, never one inside the other: the row opens the game
                 // as it is, without starting an analysis; the rings act on their own.
                 HStack(spacing: 4) {
@@ -231,6 +243,7 @@ struct GamesScreen: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.showPaywall) private var showPaywall
+    @Environment(\.screenSpace) private var space
 
     @State private var segment: Segment = .eligible
     @State private var status: ReviewStatusFilter = .all
@@ -245,13 +258,16 @@ struct GamesScreen: View {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 10) {
                     PlayerContextHeader()
-                    // Time control is the first thing that decides which games are listed, so it
-                    // lives here rather than in Filters; it is shared with Analytics.
-                    ChipRow(items: model.timeClasses, title: \.pickerLabel, selection: Binding(
-                        get: { model.filters.timeClass },
-                        set: { var filters = model.filters; filters.timeClass = $0; model.updateFilters(filters) }
-                    ))
-                    ChipRow(items: Segment.allCases, title: \.label, selection: $segment)
+                    if isTwoColumn {
+                        // Wide: both pickers share one row above the two columns.
+                        HStack(spacing: 24) {
+                            timeClassPicker
+                            segmentPicker.frame(width: 320)
+                        }
+                    } else {
+                        timeClassPicker
+                        segmentPicker
+                    }
                 }
                 .padding(.horizontal, Layout.gutter)
 
@@ -263,7 +279,7 @@ struct GamesScreen: View {
                 if entries.isEmpty {
                     emptyState
                 } else {
-                    GameList(entries: entries, onNearEnd: loadMore)
+                    GameList(entries: entries, columns: isTwoColumn ? 2 : 1, onNearEnd: loadMore)
 
                     if hasMore {
                         ProgressView()
@@ -275,15 +291,34 @@ struct GamesScreen: View {
 
                 if segment == .eligible, model.canAnalyse {
                     queueLink
+                        .frame(maxWidth: space.isCompact ? .infinity : 480)
+                        .frame(maxWidth: .infinity)
                         .padding(.horizontal, Layout.gutter)
                         .padding(.top, 28)
                 }
             }
             .padding(.bottom, 40)
+            .readableColumn(isTwoColumn ? Layout.wideListColumn : Layout.listColumn)
         }
         .refreshable { await model.refreshSelectedPlayer() }
         .task(id: listKey) { reload() }
         .onChange(of: refreshKey) { _, _ in reload(keepingLoaded: true) }
+    }
+
+    /// Wide and wider than tall: the games run in two columns.
+    private var isTwoColumn: Bool { space.isSideBySide }
+
+    // Time control is the first thing that decides which games are listed, so it lives here
+    // rather than in Filters; it is shared with Analytics.
+    private var timeClassPicker: some View {
+        ChipRow(items: model.timeClasses, title: \.pickerLabel, selection: Binding(
+            get: { model.filters.timeClass },
+            set: { var filters = model.filters; filters.timeClass = $0; model.updateFilters(filters) }
+        ))
+    }
+
+    private var segmentPicker: some View {
+        ChipRow(items: Segment.allCases, title: \.label, selection: $segment)
     }
 
     /// Every game the player has, whatever date range Analytics shows: only the time class,

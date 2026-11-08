@@ -24,6 +24,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
         return true
     }
+
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        MainActor.assumeIsolated { Orientations.supported(for: window) }
+    }
 }
 
 @main
@@ -34,6 +39,7 @@ struct BlunderbookApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .measuresScreenSpace()
                 .environment(appDelegate.model)
                 .tint(Palette.brand)
                 // Night Board is a dark design; it is not offered in light.

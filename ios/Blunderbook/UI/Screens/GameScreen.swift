@@ -459,6 +459,7 @@ struct GameScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.openMistakes) private var openMistakes
+    @Environment(\.screenSpace) private var space
     let gameKey: String
     let initialPly: Int?
 
@@ -497,12 +498,24 @@ struct GameScreen: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) { reviewRows }
                         .padding(.bottom, 12)
+                        .readableColumn(Layout.boardColumn)
                 }
                 .scrollIndicators(.hidden)
+            } else if isSideBySide {
+                // Wide and wider than tall: the board takes the full height on the left, the rest
+                // of the review sits beside it with the controls at its foot.
+                ReviewSideBySideLayout {
+                    reviewRows
+                    if !review.moves.isEmpty {
+                        controls.layoutValue(key: ReviewPane.self, value: .foot)
+                    }
+                }
+                .padding(.horizontal, Layout.contentInset)
             } else {
                 // Everything on one screen: the board takes the height the rows leave, up to the
                 // full width, so nothing ever sits under the controls.
                 ReviewColumnLayout { reviewRows }
+                    .readableColumn(Layout.boardColumn)
             }
         }
         .animation(.smooth(duration: 0.35), value: review.hasReview)
@@ -514,7 +527,9 @@ struct GameScreen: View {
         .overlay { MistakeFlightLayer(flights: flights) }
         .screenBackground()
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !review.moves.isEmpty { controls }
+            if !review.moves.isEmpty, !isSideBySide {
+                controls.readableColumn(Layout.boardColumn)
+            }
         }
         #if DEBUG
         // `-autoplay`: steps through the game on its own, to watch the board animate.
@@ -584,27 +599,34 @@ struct GameScreen: View {
         .onDisappear { liveLines.clear() }
     }
 
+    private var isSideBySide: Bool { space.isSideBySide && !dynamicTypeSize.isAccessibilitySize }
+    /// Rows run inset from the screen's edges on a phone, where the board runs edge to edge;
+    /// beyond Compact they line up with the board's edges.
+    private var rowInset: CGFloat { space.isCompact ? Layout.contentInset : 0 }
+    private var trailingRowInset: CGFloat { space.isCompact ? Layout.gutter : 0 }
+
     /// The review, top to bottom. Every row under the board keeps its height whatever the
     /// analysis is doing, so the board never changes size as results arrive.
     @ViewBuilder
     private var reviewRows: some View {
         if let entry = review.entry {
             openingLine
-                .padding(.horizontal, Layout.contentInset)
+                .padding(.horizontal, rowInset)
             if showsEngine {
                 EvaluationLine(score: barScore,
                                orientation: review.orientation,
                                isSettled: review.hasReview || review.partialScore != nil || !liveLines.lines.isEmpty)
-                    .padding(.horizontal, Layout.contentInset)
+                    .padding(.horizontal, rowInset)
                     .padding(.top, 2)
                     .padding(.bottom, 6)
             } else {
                 Color.clear.frame(height: 6)
             }
             playerRow(review.orientation.opposite, entry: entry)
-                .padding(.leading, Layout.contentInset)
-                .padding(.trailing, Layout.gutter)
+                .padding(.leading, rowInset)
+                .padding(.trailing, trailingRowInset)
                 .padding(.bottom, 2)
+                .layoutValue(key: ReviewPane.self, value: .boardSide)
             // Edge to edge: the board is the content. Past the last move it steps back for the
             // summary, which takes its place.
             ZStack {
@@ -623,23 +645,27 @@ struct GameScreen: View {
             .simultaneousGesture(swipeToStep)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { boardFrame = $0 }
             .layoutValue(key: IsReviewBoard.self, value: true)
+            .layoutValue(key: ReviewPane.self, value: .boardSide)
             playerRow(review.orientation, entry: entry)
-                .padding(.leading, Layout.contentInset)
-                .padding(.trailing, Layout.gutter)
+                .padding(.leading, rowInset)
+                .padding(.trailing, trailingRowInset)
                 .padding(.top, 2)
+                .layoutValue(key: ReviewPane.self, value: .boardSide)
             if showsEngine {
                 linesPanel
-                    .padding(.horizontal, Layout.contentInset)
+                    .padding(.horizontal, rowInset)
                     .padding(.top, 4)
             }
             if showsEngine || statusKind != nil {
                 timelineSlot
-                    .padding(.horizontal, Layout.contentInset)
+                    .padding(.horizontal, rowInset)
                     .padding(.top, 4)
+                    .layoutValue(key: ReviewPane.self, value: .foot)
             }
             if !review.moves.isEmpty {
                 moveStrip
-                    .padding(.horizontal, Layout.contentInset)
+                    .padding(.horizontal, rowInset)
+                    .layoutValue(key: ReviewPane.self, value: .foot)
             }
         }
     }
@@ -1296,7 +1322,7 @@ struct GameScreen: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(Palette.ink)
-        .padding(.horizontal, Layout.gutter)
+        .padding(.horizontal, space.isCompact ? Layout.gutter : 0)
         .padding(.top, 6)
         .padding(.bottom, 4)
         // Opaque, for the scrolling layout at accessibility text sizes.
@@ -1448,6 +1474,65 @@ struct ReviewColumnLayout: SwiftUI.Layout {
                               proposal: ProposedViewSize(width: bounds.width, height: height))
                 y += height
             }
+        }
+    }
+}
+
+/// Which side of the review a row goes in when the board and the rest sit side by side.
+enum ReviewPane: LayoutValueKey {
+    /// Beside the board, from the top.
+    case beside
+    /// With the board: the player rows above and below it.
+    case boardSide
+    /// Beside the board, at the foot of the column.
+    case foot
+
+    static let defaultValue = ReviewPane.beside
+}
+
+/// The board and its player rows on the left, the board as tall as the height allows; the
+/// other rows in a column beside it, from the top, with the `.foot` rows at its bottom.
+struct ReviewSideBySideLayout: SwiftUI.Layout {
+    /// The column beside the board never gets narrower than this.
+    static let minimumBesideWidth: CGFloat = 340
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) {
+        let spacing = Layout.sideBySideSpacing
+        let boardSide = subviews.filter { $0[ReviewPane.self] == .boardSide }
+        let rowsHeight = boardSide
+            .filter { !$0[IsReviewBoard.self] }
+            .map { $0.sizeThatFits(ProposedViewSize(width: bounds.width / 2, height: nil)).height }
+            .reduce(0, +)
+        let side = max(0, min(bounds.height - rowsHeight,
+                              bounds.width - spacing - Self.minimumBesideWidth))
+
+        var y = bounds.minY
+        for subview in boardSide {
+            let height = subview[IsReviewBoard.self] ? side : subview.sizeThatFits(ProposedViewSize(width: side, height: nil)).height
+            subview.place(at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading,
+                          proposal: ProposedViewSize(width: side, height: height))
+            y += height
+        }
+
+        let x = bounds.minX + side + spacing
+        let besideProposal = ProposedViewSize(width: bounds.maxX - x, height: nil)
+        y = bounds.minY
+        for subview in subviews where subview[ReviewPane.self] == .beside {
+            let height = subview.sizeThatFits(besideProposal).height
+            subview.place(at: CGPoint(x: x, y: y), anchor: .topLeading,
+                          proposal: ProposedViewSize(width: besideProposal.width, height: height))
+            y += height
+        }
+        y = bounds.maxY
+        for subview in subviews.reversed() where subview[ReviewPane.self] == .foot {
+            let height = subview.sizeThatFits(besideProposal).height
+            y -= height
+            subview.place(at: CGPoint(x: x, y: y), anchor: .topLeading,
+                          proposal: ProposedViewSize(width: besideProposal.width, height: height))
         }
     }
 }

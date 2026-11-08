@@ -396,6 +396,7 @@ struct MistakeDrillScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.screenSpace) private var space
     @AppStorage("mistakes.speedDrill") private var speedDrill = false
     @State private var queue: [MistakeOccurrence]
     @State private var index = 0
@@ -451,7 +452,9 @@ struct MistakeDrillScreen: View {
         .clipped()
         .screenBackground()
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !isShowingResult { controls }
+            if !isShowingResult, !space.isSideBySide {
+                controls.readableColumn(Layout.boardColumn)
+            }
         }
         .toolbar(.hidden, for: .tabBar)
         .navigationTitle(isSession ? "Training" : "Find a better move")
@@ -493,30 +496,76 @@ struct MistakeDrillScreen: View {
 
     // MARK: Puzzle
 
+    @ViewBuilder
     private var puzzle: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-                .padding(.horizontal, Layout.contentInset)
-                .padding(.bottom, 10)
-            SpeedBar(deadline: drill.deadline, timedOut: drill.timedOut, isOn: drill.offersSpeedDrill && speedDrill)
-                .padding(.horizontal, Layout.contentInset)
-                .padding(.bottom, 6)
-            if drill.isAvailable {
-                BoardView(presentation: drill.presentation, cornerRadius: 0) { square in
-                    drill.tap(square) { markSolved() }
+        if space.isSideBySide {
+            sideBySidePuzzle
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                    .padding(.horizontal, rowInset)
+                    .padding(.bottom, 10)
+                SpeedBar(deadline: drill.deadline, timedOut: drill.timedOut, isOn: drill.offersSpeedDrill && speedDrill)
+                    .padding(.horizontal, rowInset)
+                    .padding(.bottom, 6)
+                if drill.isAvailable {
+                    board
+                    feedback
+                        .padding(.horizontal, rowInset)
+                        .padding(.top, 12)
+                } else {
+                    unreadable
                 }
-                .modifier(Shake(amount: reduceMotion ? 0 : 5, shakes: CGFloat(shake)))
-                .onChange(of: drill.wrongTries) { _, _ in withAnimation(.linear(duration: 0.32)) { shake += 1 } }
-                feedback
-                    .padding(.horizontal, Layout.contentInset)
-                    .padding(.top, 12)
-            } else {
-                EmptyState(symbol: "questionmark.square.dashed",
-                           title: "This position could not be read",
-                           message: "Open the game to see the move in context.")
             }
+            .readableColumn(Layout.boardColumn)
         }
     }
+
+    /// Wide and wider than tall: the board as tall as the screen allows on the left, the
+    /// puzzle's text, feedback and buttons beside it.
+    private var sideBySidePuzzle: some View {
+        GeometryReader { proxy in
+            let side = max(0, min(proxy.size.height,
+                                  proxy.size.width - Layout.sideBySideSpacing - ReviewSideBySideLayout.minimumBesideWidth))
+            HStack(alignment: .top, spacing: Layout.sideBySideSpacing) {
+                Group {
+                    if drill.isAvailable { board } else { unreadable }
+                }
+                .frame(width: side, height: side)
+                VStack(alignment: .leading, spacing: 0) {
+                    header
+                        .padding(.bottom, 10)
+                    SpeedBar(deadline: drill.deadline, timedOut: drill.timedOut, isOn: drill.offersSpeedDrill && speedDrill)
+                        .padding(.bottom, 6)
+                    Hairline()
+                        .padding(.vertical, 8)
+                    if drill.isAvailable { feedback }
+                    Spacer(minLength: 0)
+                    if !isShowingResult { controls }
+                }
+            }
+        }
+        .padding(.horizontal, Layout.contentInset)
+        .padding(.bottom, 8)
+    }
+
+    private var board: some View {
+        BoardView(presentation: drill.presentation, cornerRadius: 0) { square in
+            drill.tap(square) { markSolved() }
+        }
+        .modifier(Shake(amount: reduceMotion ? 0 : 5, shakes: CGFloat(shake)))
+        .onChange(of: drill.wrongTries) { _, _ in withAnimation(.linear(duration: 0.32)) { shake += 1 } }
+    }
+
+    private var unreadable: some View {
+        EmptyState(symbol: "questionmark.square.dashed",
+                   title: "This position could not be read",
+                   message: "Open the game to see the move in context.")
+    }
+
+    /// Text runs inset from the screen's edges on a phone, where the board runs edge to edge;
+    /// beyond Compact it lines up with the board's edges.
+    private var rowInset: CGFloat { space.isCompact ? Layout.contentInset : 0 }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -744,7 +793,7 @@ struct MistakeDrillScreen: View {
                 }
             }
         }
-        .padding(.horizontal, Layout.gutter)
+        .padding(.horizontal, space.isCompact ? Layout.gutter : 0)
         .padding(.top, 6)
         .padding(.bottom, 4)
         .background(Palette.background)

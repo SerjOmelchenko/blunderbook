@@ -68,8 +68,8 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Measures the window and hands it to every screen below, and keeps the supported
-    /// orientations in step with the screen the app is on (the Duo folds and unfolds).
+    /// Measures the window, or a sheet, and hands its size to every screen below, and keeps the
+    /// supported orientations in step with the screen the app is on (the Duo folds and unfolds).
     func measuresScreenSpace() -> some View {
         modifier(ScreenSpaceReader())
     }

@@ -36,6 +36,7 @@ struct QueueScreen: View {
             .padding(.horizontal, Layout.contentInset)
             .padding(.top, 12)
             .padding(.bottom, 24)
+            .readableColumn(Layout.readableColumn)
         }
         .screenBackground()
         .navigationTitle("Analysis")

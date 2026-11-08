@@ -96,6 +96,7 @@ struct AnalyticsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.showPaywall) private var showPaywall
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.screenSpace) private var space
     @State private var analytics = AnalyticsModel()
     @State private var showsRatingData = false
     /// Where a finger is on the rating chart, while it is there.
@@ -105,27 +106,27 @@ struct AnalyticsScreen: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                hero
-
-                VStack(alignment: .leading, spacing: 22) {
-                    PlayerContextHeader()
-                    headlineFigures
-
-                    // Everything in here is derived from on-device analysis, which only covers
-                    // what has actually been analysed.
-                    DerivedDataGroup {
-                        ProvenanceHeader(kicker: "On-device analysis",
-                                         title: "Analysis",
-                                         symbol: "cpu",
-                                         tone: Palette.brand)
-                        quickAnalysis
-                        coverageSection
-                    }
+            if space.isCompact {
+                VStack(alignment: .leading, spacing: 0) {
+                    hero
+                    details
+                        .padding(.horizontal, Layout.contentInset)
                 }
-                .padding(.horizontal, Layout.contentInset)
+                .padding(.bottom, 40)
+            } else {
+                // A large screen: the rating and its chart on the left, the figures and the
+                // analysis beside them.
+                HStack(alignment: .top, spacing: Layout.sideBySideSpacing) {
+                    hero
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    details
+                        .padding(.top, 12)
+                        .padding(.trailing, Layout.contentInset)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+                .padding(.bottom, 40)
+                .readableColumn(Layout.gridColumn, margin: 0)
             }
-            .padding(.bottom, 40)
         }
         .defaultScrollAnchor(debugScrollAnchor)
         .toolbar {
@@ -152,6 +153,24 @@ struct AnalyticsScreen: View {
         }
         .sheet(isPresented: $showsRatingData) {
             RatingDataSheet(points: snapshot.rating, timeClass: model.filters.timeClass)
+        }
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            PlayerContextHeader()
+            headlineFigures
+
+            // Everything in here is derived from on-device analysis, which only covers
+            // what has actually been analysed.
+            DerivedDataGroup {
+                ProvenanceHeader(kicker: "On-device analysis",
+                                 title: "Analysis",
+                                 symbol: "cpu",
+                                 tone: Palette.brand)
+                quickAnalysis
+                coverageSection
+            }
         }
     }
 

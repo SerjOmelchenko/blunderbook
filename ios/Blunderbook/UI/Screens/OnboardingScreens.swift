@@ -60,6 +60,7 @@ struct WelcomeScreen: View {
                     }
                 }
                 .padding(Layout.gutter)
+                .readableColumn(Layout.readableColumn)
             }
             .screenBackground()
             .navigationTitle("Blunderbook")

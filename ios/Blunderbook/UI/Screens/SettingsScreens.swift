@@ -689,6 +689,7 @@ struct HowAnalysisWorksScreen: View {
             }
             .padding(Layout.gutter)
             .padding(.bottom, 24)
+            .readableColumn(Layout.readableColumn)
         }
         .screenBackground()
         .navigationTitle("How analysis works")
@@ -861,6 +862,7 @@ struct AboutScreen: View {
             }
             .padding(Layout.gutter)
             .padding(.bottom, 24)
+            .readableColumn(Layout.readableColumn)
         }
         .screenBackground()
         .navigationTitle("About")

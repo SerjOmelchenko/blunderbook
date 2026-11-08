@@ -125,13 +125,15 @@ struct RootView: View {
         }
         .background(TouchActivityMonitor { model.lastTouchAt = Date() })
         .task { applyDevelopmentRoute() }
-        .sheet(isPresented: $showsPlayers) { PlayersSheet().hostsPaywall().tracksScreen("Players") }
-        .sheet(isPresented: $showsSettings) { SettingsSheet().hostsPaywall().tracksScreen("Settings") }
+        .sheet(isPresented: $showsPlayers) { PlayersSheet().hostsPaywall().tracksScreen("Players").measuresScreenSpace() }
+        .sheet(isPresented: $showsSettings) { SettingsSheet().hostsPaywall().tracksScreen("Settings").measuresScreenSpace() }
         .sheet(isPresented: $showsFilters) {
-            FiltersSheet(showsDates: model.selectedTab != .games).tracksScreen("Filters")
+            FiltersSheet(showsDates: model.selectedTab != .games).tracksScreen("Filters").measuresScreenSpace()
         }
-        .sheet(isPresented: $showsMistakesPreview) { MistakesPreviewSheet().hostsPaywall().tracksScreen("Mistakes preview") }
-        .sheet(item: $trialOffer) { offer in TrialOfferSheet(offer: offer).tracksScreen("Trial offer") }
+        .sheet(isPresented: $showsMistakesPreview) {
+            MistakesPreviewSheet().hostsPaywall().tracksScreen("Mistakes preview").measuresScreenSpace()
+        }
+        .sheet(item: $trialOffer) { offer in TrialOfferSheet(offer: offer).tracksScreen("Trial offer").measuresScreenSpace() }
         .sheet(item: $debugScreen) { screen in debugView(screen) }
         .hostsPaywall(isPresented: $showsPaywall)
         .environment(\.showFilters, ShowFiltersAction { showsFilters = true })

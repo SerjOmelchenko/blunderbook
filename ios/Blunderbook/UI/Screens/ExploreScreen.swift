@@ -225,6 +225,7 @@ struct ExploreScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.screenSpace) private var space
     @State private var explore: ExploreModel
     @State private var liveLines = LiveLinesModel()
     @Namespace private var chipSelection
@@ -246,15 +247,27 @@ struct ExploreScreen: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) { rows }
                         .padding(.bottom, 12)
+                        .readableColumn(Layout.largeColumn, margin: Layout.contentInset * 2)
                 }
                 .scrollIndicators(.hidden)
+            } else if isSideBySide {
+                // Wide and wider than tall: the board takes the full height on the left, the mode,
+                // the evaluation and the lines beside it, the line played and the controls at its foot.
+                ReviewSideBySideLayout {
+                    rows
+                    controls.layoutValue(key: ReviewPane.self, value: .foot)
+                }
+                .padding(.horizontal, Layout.contentInset)
             } else {
-                ReviewColumnLayout { rows }
+                ReviewColumnLayout(rowsMatchBoard: !space.isCompact) { rows }
+                    .readableColumn(Layout.largeColumn, margin: Layout.contentInset * 2)
             }
         }
         .screenBackground()
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if explore.isAvailable { controls }
+            if explore.isAvailable, !isSideBySide {
+                controls.readableColumn(Layout.largeColumn, margin: Layout.contentInset * 2)
+            }
         }
         .toolbar(.hidden, for: .tabBar)
         .navigationTitle("Explore")
@@ -305,33 +318,40 @@ struct ExploreScreen: View {
                 set: { if !$0 { explore.promotionChoices = [] } })
     }
 
+    private var isSideBySide: Bool { space.isSideBySide && !dynamicTypeSize.isAccessibilitySize }
+    /// Rows run inset from the screen's edges on a phone, where the board runs edge to edge;
+    /// on a large screen they line up with the board's edges.
+    private var rowInset: CGFloat { space.isCompact ? Layout.contentInset : 0 }
+
     /// The same column as the review: every row keeps its height, so the board never resizes.
     @ViewBuilder
     private var rows: some View {
         modePicker
-            .padding(.horizontal, Layout.contentInset)
+            .padding(.horizontal, rowInset)
             .padding(.bottom, 8)
         EvaluationLine(score: barScore,
                        orientation: explore.orientation,
                        isSettled: explore.terminal != nil || !liveLines.lines.isEmpty)
-            .padding(.horizontal, Layout.contentInset)
+            .padding(.horizontal, rowInset)
             .padding(.bottom, 6)
         BoardView(presentation: boardPresentation, cornerRadius: 0) { square in
             explore.tap(square)
         }
         .simultaneousGesture(swipeToStep)
         .layoutValue(key: IsReviewBoard.self, value: true)
+        .layoutValue(key: ReviewPane.self, value: .boardSide)
         statusLine
-            .padding(.horizontal, Layout.contentInset)
+            .padding(.horizontal, rowInset)
             .padding(.top, 8)
         if liveLines.isAvailable {
             EngineLinesPanel(lines: liveLines, isTooHot: isTooHot)
-                .padding(.horizontal, Layout.contentInset)
+                .padding(.horizontal, rowInset)
                 .padding(.top, 2)
         }
         moveStrip
-            .padding(.horizontal, Layout.contentInset)
+            .padding(.horizontal, rowInset)
             .padding(.top, 4)
+            .layoutValue(key: ReviewPane.self, value: .foot)
     }
 
     private var modePicker: some View {
@@ -531,7 +551,7 @@ struct ExploreScreen: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(Palette.ink)
-        .padding(.horizontal, Layout.gutter)
+        .padding(.horizontal, space.isCompact ? Layout.gutter : 0)
         .padding(.top, 6)
         .padding(.bottom, 4)
         .background(Palette.background)

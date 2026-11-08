@@ -604,23 +604,32 @@ struct GameScreen: View {
     /// beyond Compact they line up with the board's edges.
     private var rowInset: CGFloat { space.isCompact ? Layout.contentInset : 0 }
     private var trailingRowInset: CGFloat { space.isCompact ? Layout.gutter : 0 }
+    /// Shorter than any iPhone 16–18 leaves the review (the folded iPhone Duo): the evaluation
+    /// joins the opening's row and the graph is flatter, so the board gets the height.
+    private var isShortScreen: Bool { space.isCompact && space.size.height < 700 }
+    private var graphLineHeight: CGFloat { isShortScreen ? 20 : EvaluationGraph.standardLineHeight }
 
     /// The review, top to bottom. Every row under the board keeps its height whatever the
     /// analysis is doing, so the board never changes size as results arrive.
     @ViewBuilder
     private var reviewRows: some View {
         if let entry = review.entry {
-            openingLine
-                .padding(.horizontal, rowInset)
-            if showsEngine {
-                EvaluationLine(score: barScore,
-                               orientation: review.orientation,
-                               isSettled: review.hasReview || review.partialScore != nil || !liveLines.lines.isEmpty)
+            if isShortScreen {
+                // A short screen: the evaluation shares the opening's row, for a larger board.
+                openingLine(inlineEvaluation: showsEngine)
                     .padding(.horizontal, rowInset)
-                    .padding(.top, 2)
-                    .padding(.bottom, 6)
+                    .padding(.bottom, 4)
             } else {
-                Color.clear.frame(height: 6)
+                openingLine()
+                    .padding(.horizontal, rowInset)
+                if showsEngine {
+                    evaluationLine
+                        .padding(.horizontal, rowInset)
+                        .padding(.top, 2)
+                        .padding(.bottom, 6)
+                } else {
+                    Color.clear.frame(height: 6)
+                }
             }
             playerRow(review.orientation.opposite, entry: entry)
                 .padding(.leading, rowInset)
@@ -691,7 +700,7 @@ struct GameScreen: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: review.clock == nil ? 40 : EvaluationGraph.lineHeight + EvaluationGraph.tickHeight + 3)
+        .frame(height: review.clock == nil ? (isShortScreen ? 26 : 40) : graphLineHeight + EvaluationGraph.tickHeight + 3)
     }
 
     @ViewBuilder
@@ -1020,7 +1029,13 @@ struct GameScreen: View {
     /// The opening reached so far, above the evaluation line. A book move says so in front of
     /// the name; the move that leaves the book says what theory played instead. The player's
     /// record in the opening sits beside it, then the Mistakes tray.
-    private var openingLine: some View {
+    private var evaluationLine: some View {
+        EvaluationLine(score: barScore,
+                       orientation: review.orientation,
+                       isSettled: review.hasReview || review.partialScore != nil || !liveLines.lines.isEmpty)
+    }
+
+    private func openingLine(inlineEvaluation: Bool = false) -> some View {
         let opening = review.currentOpening
         let isBook = review.isBookMove
         let isExit = review.isBookExit
@@ -1056,7 +1071,13 @@ struct GameScreen: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(openingAccessibilityText(opening, isBook: isBook, isExit: isExit))
-            Spacer(minLength: 0)
+            .frame(maxWidth: inlineEvaluation ? 170 : nil, alignment: .leading)
+            if inlineEvaluation {
+                evaluationLine
+                    .padding(.leading, 6)
+            } else {
+                Spacer(minLength: 0)
+            }
             if let record = review.openingRecord {
                 OpeningRecordChip(record: record, isOpen: isRecordOpen || isExit) {
                     withAnimation(.smooth(duration: 0.4)) { isRecordOpen.toggle() }
@@ -1125,6 +1146,7 @@ struct GameScreen: View {
     private var evaluationGraph: some View {
         EvaluationGraph(points: review.graphPoints,
                         plyCount: max(1, review.moves.count),
+                        lineHeight: graphLineHeight,
                         markers: review.graphMarkers,
                         phases: review.showsLabels ? review.graphPhases : [],
                         showsPhaseLabels: review.isSummary,

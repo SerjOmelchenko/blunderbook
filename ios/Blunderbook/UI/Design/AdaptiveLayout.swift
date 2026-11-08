@@ -88,6 +88,11 @@ private struct ScreenSpaceReader: ViewModifier {
         content
             .environment(\.screenSpace, space)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                var size = size
+                #if DEBUG
+                // `-short-screen`: reports a screen as short as the folded Duo, to see its rows.
+                if ProcessInfo.processInfo.arguments.contains("-short-screen") { size.height = min(size.height, 600) }
+                #endif
                 let changedShape = LayoutTier(width: size.width) != space.tier
                 space.size = size
                 if changedShape { Orientations.refresh() }

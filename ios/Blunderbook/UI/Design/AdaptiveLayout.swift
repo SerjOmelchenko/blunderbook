@@ -34,8 +34,9 @@ struct ScreenSpace: Equatable {
 
     var tier: LayoutTier { LayoutTier(width: size.width) }
     var isCompact: Bool { tier == .compact }
-    /// Board on the left, everything else beside it: wide and wider than tall.
-    var isSideBySide: Bool { tier == .wide && size.width > size.height }
+    /// Board on the left, everything else beside it: larger than a phone and wider than tall
+    /// (iPad in landscape, the unfolded Duo on its side).
+    var isSideBySide: Bool { !isCompact && size.width > size.height }
 
     /// The width a column of content gets beyond Compact, centred, so rows line up with the
     /// board instead of spanning the screen. Nil in Compact, where content runs full width.

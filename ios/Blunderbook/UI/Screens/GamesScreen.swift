@@ -314,10 +314,10 @@ struct GamesScreen: View {
         .onChange(of: refreshKey) { _, _ in reload(keepingLoaded: true) }
     }
 
-    /// One on a phone; cards in two columns on a large screen held upright, three when it is
-    /// wide and wider than tall.
+    /// One on a phone; cards in two columns on a large screen, three when it is wide and wider
+    /// than tall.
     private var columns: Int {
-        space.isCompact ? 1 : space.isSideBySide ? 3 : 2
+        space.isCompact ? 1 : space.isSideBySide && space.tier == .wide ? 3 : 2
     }
 
     // Time control is the first thing that decides which games are listed, so it lives here

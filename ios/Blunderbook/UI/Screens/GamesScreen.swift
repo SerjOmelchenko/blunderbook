@@ -190,44 +190,52 @@ struct GameRowRings: View {
     }
 }
 
-/// Rows on the ground, split by hairlines inset to the text, in one column or, on a wide
-/// screen, two. With `onNearEnd`, the list asks for more rows while the last few are still
-/// coming into view, so scrolling never stops at a button.
+/// On a phone, rows on the ground, split by hairlines inset to the text. On a large screen,
+/// the same rows as cards in a grid of `columns`. With `onNearEnd`, the list asks for more rows
+/// while the last few are still coming into view, so scrolling never stops at a button.
 struct GameList: View {
     let entries: [GameListEntry]
+    /// Above one, the rows are cards in a grid.
     var columns = 1
     var onNearEnd: (() -> Void)?
 
     var body: some View {
         if columns > 1 {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 40, alignment: .top), count: columns),
-                      spacing: 0) {
-                rows
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: columns),
+                      spacing: 12) {
+                ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                    row(entry, index: index)
+                        .padding(.leading, 18)
+                        .padding(.trailing, 10)
+                        .padding(.vertical, 4)
+                        .background(RoundedRectangle(cornerRadius: Layout.cardRadius, style: .continuous)
+                            .fill(Palette.surface))
+                }
             }
         } else {
-            LazyVStack(spacing: 0) { rows }
+            LazyVStack(spacing: 0) {
+                ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                    row(entry, index: index)
+                        .padding(.leading, Layout.contentInset)
+                        .padding(.trailing, Layout.contentInset - 6)
+                    Hairline().padding(.leading, Layout.contentInset + 34)
+                }
+            }
         }
     }
 
-    private var rows: some View {
-        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-            VStack(spacing: 0) {
-                // Two targets side by side, never one inside the other: the row opens the game
-                // as it is, without starting an analysis; the rings act on their own.
-                HStack(spacing: 4) {
-                    NavigationLink(value: Route.game(gameKey: entry.game.gameKey, ply: nil)) {
-                        GameRow(entry: entry)
-                    }
-                    .buttonStyle(.plain)
-                    GameRowRings(entry: entry)
-                }
-                .padding(.leading, Layout.contentInset)
-                .padding(.trailing, Layout.contentInset - 6)
-                .onAppear {
-                    if index >= entries.count - 15 { onNearEnd?() }
-                }
-                Hairline().padding(.leading, Layout.contentInset + 34)
+    /// Two targets side by side, never one inside the other: the row opens the game as it is,
+    /// without starting an analysis; the rings act on their own.
+    private func row(_ entry: GameListEntry, index: Int) -> some View {
+        HStack(spacing: 4) {
+            NavigationLink(value: Route.game(gameKey: entry.game.gameKey, ply: nil)) {
+                GameRow(entry: entry)
             }
+            .buttonStyle(.plain)
+            GameRowRings(entry: entry)
+        }
+        .onAppear {
+            if index >= entries.count - 15 { onNearEnd?() }
         }
     }
 }
@@ -258,8 +266,8 @@ struct GamesScreen: View {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 10) {
                     PlayerContextHeader()
-                    if isTwoColumn {
-                        // Wide: both pickers share one row above the two columns.
+                    if !space.isCompact {
+                        // A large screen: both pickers share one row above the grid.
                         HStack(spacing: 24) {
                             timeClassPicker
                             segmentPicker.frame(width: 320)
@@ -272,14 +280,15 @@ struct GamesScreen: View {
                 .padding(.horizontal, Layout.gutter)
 
                 headerLine
-                    .padding(.horizontal, Layout.contentInset)
+                    .padding(.horizontal, space.isCompact ? Layout.contentInset : Layout.gutter)
                     .padding(.top, 14)
                     .padding(.bottom, 2)
 
                 if entries.isEmpty {
                     emptyState
                 } else {
-                    GameList(entries: entries, columns: isTwoColumn ? 2 : 1, onNearEnd: loadMore)
+                    GameList(entries: entries, columns: columns, onNearEnd: loadMore)
+                        .padding(.horizontal, space.isCompact ? 0 : Layout.gutter)
 
                     if hasMore {
                         ProgressView()
@@ -298,15 +307,18 @@ struct GamesScreen: View {
                 }
             }
             .padding(.bottom, 40)
-            .readableColumn(isTwoColumn ? Layout.wideListColumn : Layout.listColumn)
+            .readableColumn(Layout.gridColumn, margin: Layout.gutter * 2)
         }
         .refreshable { await model.refreshSelectedPlayer() }
         .task(id: listKey) { reload() }
         .onChange(of: refreshKey) { _, _ in reload(keepingLoaded: true) }
     }
 
-    /// Wide and wider than tall: the games run in two columns.
-    private var isTwoColumn: Bool { space.isSideBySide }
+    /// One on a phone; cards in two columns on a large screen held upright, three when it is
+    /// wide and wider than tall.
+    private var columns: Int {
+        space.isCompact ? 1 : space.isSideBySide ? 3 : 2
+    }
 
     // Time control is the first thing that decides which games are listed, so it lives here
     // rather than in Filters; it is shared with Analytics.

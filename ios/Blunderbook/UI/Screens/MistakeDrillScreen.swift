@@ -453,7 +453,7 @@ struct MistakeDrillScreen: View {
         .screenBackground()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !isShowingResult, !space.isSideBySide {
-                controls.readableColumn(Layout.boardColumn)
+                controls.readableColumn(Layout.largeColumn, margin: Layout.contentInset * 2)
             }
         }
         .toolbar(.hidden, for: .tabBar)
@@ -500,24 +500,41 @@ struct MistakeDrillScreen: View {
     private var puzzle: some View {
         if space.isSideBySide {
             sideBySidePuzzle
-        } else {
+        } else if space.isCompact {
             VStack(alignment: .leading, spacing: 0) {
                 header
-                    .padding(.horizontal, rowInset)
+                    .padding(.horizontal, Layout.contentInset)
                     .padding(.bottom, 10)
                 SpeedBar(deadline: drill.deadline, timedOut: drill.timedOut, isOn: drill.offersSpeedDrill && speedDrill)
-                    .padding(.horizontal, rowInset)
+                    .padding(.horizontal, Layout.contentInset)
                     .padding(.bottom, 6)
                 if drill.isAvailable {
                     board
                     feedback
-                        .padding(.horizontal, rowInset)
+                        .padding(.horizontal, Layout.contentInset)
                         .padding(.top, 12)
                 } else {
                     unreadable
                 }
             }
-            .readableColumn(Layout.boardColumn)
+        } else {
+            // A large screen held upright: the board as large as the height allows, the text
+            // lined up with its edges.
+            ReviewColumnLayout(rowsMatchBoard: true) {
+                header
+                    .padding(.bottom, 10)
+                SpeedBar(deadline: drill.deadline, timedOut: drill.timedOut, isOn: drill.offersSpeedDrill && speedDrill)
+                    .padding(.bottom, 6)
+                Group {
+                    if drill.isAvailable { board } else { unreadable }
+                }
+                .layoutValue(key: IsReviewBoard.self, value: true)
+                if drill.isAvailable {
+                    feedback
+                        .padding(.top, 12)
+                }
+            }
+            .readableColumn(Layout.largeColumn, margin: Layout.contentInset * 2)
         }
     }
 
@@ -563,9 +580,6 @@ struct MistakeDrillScreen: View {
                    message: "Open the game to see the move in context.")
     }
 
-    /// Text runs inset from the screen's edges on a phone, where the board runs edge to edge;
-    /// beyond Compact it lines up with the board's edges.
-    private var rowInset: CGFloat { space.isCompact ? Layout.contentInset : 0 }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {

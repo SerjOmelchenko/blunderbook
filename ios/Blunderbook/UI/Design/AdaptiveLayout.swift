@@ -39,18 +39,16 @@ struct ScreenSpace: Equatable {
 
     /// The width a column of content gets beyond Compact, centred, so rows line up with the
     /// board instead of spanning the screen. Nil in Compact, where content runs full width.
-    func columnWidth(max limit: CGFloat) -> CGFloat? {
-        isCompact ? nil : min(limit, size.width - 100)
+    func columnWidth(max limit: CGFloat, margin: CGFloat = 100) -> CGFloat? {
+        isCompact ? nil : min(limit, size.width - margin)
     }
 }
 
 extension Layout {
-    /// The Game and drill column beyond Compact; the board fills it.
-    static let boardColumn: CGFloat = 720
-    /// A list's column beyond Compact.
-    static let listColumn: CGFloat = 640
-    /// The Games list in two columns.
-    static let wideListColumn: CGFloat = 1000
+    /// The Game and drill on a large screen held upright: nearly the full width.
+    static let largeColumn: CGFloat = 900
+    /// The Games grid.
+    static let gridColumn: CGFloat = 1200
     /// Sheets and forms beyond Compact.
     static let readableColumn: CGFloat = 600
     /// Between the board and the column beside it.
@@ -76,8 +74,8 @@ extension View {
     }
 
     /// Caps the content at `width` and centres it, beyond Compact. In Compact it does nothing.
-    func readableColumn(_ width: CGFloat, alignment: Alignment = .top) -> some View {
-        modifier(ReadableColumn(limit: width, alignment: alignment))
+    func readableColumn(_ width: CGFloat, margin: CGFloat = 100, alignment: Alignment = .top) -> some View {
+        modifier(ReadableColumn(limit: width, margin: margin, alignment: alignment))
     }
 }
 
@@ -103,10 +101,11 @@ private struct ScreenSpaceReader: ViewModifier {
 private struct ReadableColumn: ViewModifier {
     @Environment(\.screenSpace) private var space
     let limit: CGFloat
+    let margin: CGFloat
     let alignment: Alignment
 
     func body(content: Content) -> some View {
-        if let width = space.columnWidth(max: limit) {
+        if let width = space.columnWidth(max: limit, margin: margin) {
             content
                 .frame(maxWidth: width)
                 .frame(maxWidth: .infinity, alignment: alignment)

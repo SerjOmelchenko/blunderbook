@@ -89,7 +89,8 @@ enum WidgetSummaryWriter {
     /// app's own board and saved as a picture for the widget. Named after the mistake, so the
     /// widget never shows a stale board under a new caption.
     private static func drawBoard(of mistake: MistakeOccurrence, player: TrackedPlayer) -> String? {
-        let name = "mistake-\(player.id.uuidString)-\(abs(mistake.id.hashValue)).png"
+        let game = String(mistake.gameKey.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
+        let name = "mistake-\(player.id.uuidString)-\(game)-\(mistake.ply).png"
         guard let url = WidgetStore.fileURL(name), let directory = WidgetStore.directory else { return nil }
         if FileManager.default.fileExists(atPath: url.path) { return name }
         var presentation = BoardPresentation(pieces: ChessBoard(fen: mistake.fenBefore)?.snapshot

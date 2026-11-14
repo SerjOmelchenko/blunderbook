@@ -79,6 +79,10 @@ enum DevelopmentSeed {
     /// `-reset-tips`: the first-run guidance in Games shows again, to check it without reinstalling.
     nonisolated static var resetsTips: Bool { ProcessInfo.processInfo.arguments.contains("-reset-tips") }
 
+    /// `-open-link blunderbook://mistakes`: opens that link a moment after launch, as a widget
+    /// or a shortcut would, to check where it lands without tapping one.
+    nonisolated static var startupLink: URL? { argument("-open-link").flatMap(URL.init(string:)) }
+
     /// `-reset-trial-offer`: the free-trial offer after an analysed game can show again.
     nonisolated static var resetsTrialOffer: Bool { ProcessInfo.processInfo.arguments.contains("-reset-trial-offer") }
 

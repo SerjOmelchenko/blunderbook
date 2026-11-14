@@ -372,6 +372,12 @@ struct RootView: View {
                                                            scope: model.scope, limit: 1))?.first {
             paths[model.selectedTab] = [.mistakeDrill(first)]
         }
+        if let url = DevelopmentSeed.startupLink {
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                model.pendingLink = WidgetLink(url: url)
+            }
+        }
         switch DevelopmentSeed.startupSheet {
         case "settings": showsSettings = true
         case "players": showsPlayers = true

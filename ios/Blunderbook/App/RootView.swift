@@ -123,6 +123,19 @@ struct RootView: View {
         }
         .background(TouchActivityMonitor { model.lastTouchAt = Date() })
         .task { applyDevelopmentRoute() }
+        // Widgets, shortcuts and links: each lands on a screen the app already has.
+        .onOpenURL { url in
+            if let link = WidgetLink(url: url) { model.pendingLink = link }
+        }
+        .onChange(of: model.pendingLink, initial: true) { _, link in
+            if let link { open(link) }
+        }
+        // The widgets' summary follows the data, a moment after it settles.
+        .task(id: widgetSummaryKey) {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            WidgetSummaryWriter.refresh(from: model)
+        }
         .sheet(isPresented: $showsPlayers) { PlayersSheet().hostsPaywall().tracksScreen("Players").measuresScreenSpace() }
         .sheet(isPresented: $showsSettings) { SettingsSheet().hostsPaywall().tracksScreen("Settings").measuresScreenSpace() }
         .sheet(isPresented: $showsFilters) {
@@ -172,6 +185,67 @@ struct RootView: View {
     /// Locked, Mistakes shows a lock with its own triangle as the badge, and stays unselected.
     private func symbol(for tab: RootTab) -> String {
         tab == .mistakes && model.isMistakesLocked ? "lock.trianglebadge.exclamationmark" : tab.symbol
+    }
+
+    // MARK: Widgets and shortcuts
+
+    private var widgetSummaryKey: String {
+        "\(model.dataVersion)|\(model.coordinator.counts.completed)|\(model.selectedPlayer?.id.uuidString ?? "")|"
+            + "\(model.filters)|\(model.isMistakesLocked)|\(model.trackedPlayers.count)"
+    }
+
+    /// Opens what a widget, a shortcut or a link asked for, for the player it names. Before the
+    /// first player is in there is nothing to open: the welcome stays.
+    private func open(_ link: WidgetLink) {
+        model.pendingLink = nil
+        guard !model.trackedPlayers.isEmpty, !model.isOnboarding else { return }
+        let playerID: String?
+        switch link {
+        case .games(let id), .analyseLatest(let id), .mistakes(let id): playerID = id
+        }
+        if let playerID, let player = model.trackedPlayers.first(where: { $0.id.uuidString == playerID }),
+           player.id != model.selectedPlayer?.id {
+            model.selectPlayer(player)
+        }
+        showsPlayers = false
+        showsSettings = false
+        showsFilters = false
+        showsPaywall = false
+        trialOffer = nil
+        switch link {
+        case .games:
+            showsMistakesPreview = false
+            model.selectedTab = .games
+            paths[.games] = []
+        case .analyseLatest:
+            // The same flow as tapping the game's rings in Games: its rings spin there, and the
+            // game opens when the analysis lands. One game at a time: while another is being
+            // analysed, Games shows that one running.
+            showsMistakesPreview = false
+            model.selectedTab = .games
+            paths[.games] = []
+            guard let player = model.selectedPlayer,
+                  let latest = WidgetSummaryWriter.latestGame(of: player, in: model) else { return }
+            if latest.hasDeepReview {
+                paths[.games] = [.game(gameKey: latest.game.gameKey, ply: nil)]
+            } else if model.canAnalyse, !model.isAnalysingAGame {
+                model.analyseThenOpen(gameKey: latest.game.gameKey)
+            }
+        case .mistakes:
+            // Locked, Mistakes opens its preview, as the tab does.
+            if model.isMistakesLocked {
+                showsMistakesPreview = true
+                return
+            }
+            showsMistakesPreview = false
+            model.mistakesGameKey = nil
+            model.selectedTab = .mistakes
+            if let player = model.selectedPlayer, let next = WidgetSummaryWriter.nextMistake(of: player, in: model) {
+                paths[.mistakes] = [.mistakeDrill(next)]
+            } else {
+                paths[.mistakes] = []
+            }
+        }
     }
 
     private var hasQueuedWork: Bool {

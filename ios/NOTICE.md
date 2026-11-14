@@ -87,8 +87,8 @@ system typeface.
 | Component | Fraunces, two SemiBold cuts (optical sizes 72 and 24) |
 | Copyright | © 2018 The Fraunces Project Authors |
 | Upstream | https://github.com/undercasetype/Fraunces (via https://github.com/google/fonts, `ofl/fraunces`) |
-| Licence | SIL Open Font License 1.1 (`Blunderbook/Resources/Fonts/Fraunces-OFL.txt`, shipped in the app) |
-| Location in this repository | `Blunderbook/Resources/Fonts/` |
+| Licence | SIL Open Font License 1.1 (`Shared/Fonts/Fraunces-OFL.txt`, shipped in the app) |
+| Location in this repository | `Shared/Fonts/` |
 | Modified? | **Yes.** The variable font is instanced to two fixed cuts (weight 600, soft and wonk axes at 0) and their name records set to "Fraunces Display" and "Fraunces Title". The glyphs are unchanged. |
 
 ## Opening names

@@ -56,6 +56,10 @@ final class AppModel {
     /// A screen to push on the current tab, from a view without a link of its own (a swipe
     /// action, a session button). Taken by the root view and cleared.
     var pendingRoute: Route?
+    /// Where a widget, a shortcut or a link asked to go. Taken by the root view and cleared.
+    var pendingLink: WidgetLink?
+    /// The running app's model, for the shortcuts, which the system starts outside any view.
+    static weak var current: AppModel?
     var isRefreshing = false
     var refreshProgress: RefreshProgress?
     var refreshError: ProviderError?

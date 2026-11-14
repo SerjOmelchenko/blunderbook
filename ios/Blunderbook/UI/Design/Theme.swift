@@ -95,7 +95,7 @@ extension GameOutcome {
 }
 
 /// Fraunces (SIL Open Font License), cut at two optical sizes: one drawn for large display
-/// sizes, one for headings. Both SemiBold; the files are in `Resources/Fonts`.
+/// sizes, one for headings. Both SemiBold; the files are in `Shared/Fonts`.
 enum Typeface {
     static let display = "FrauncesDisplay-SemiBold"
     static let title = "FrauncesTitle-SemiBold"

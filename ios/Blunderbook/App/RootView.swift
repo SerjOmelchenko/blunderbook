@@ -393,7 +393,7 @@ struct RootView: View {
     /// Screens that normally sit several taps deep, opened directly for inspection.
     enum DebugScreen: String, Identifiable {
         case addPlayer = "add-player", importing, subscription, backup, storage, relink, licence
-        case welcome, firstImport = "first-import"
+        case welcome, firstImport = "first-import", widgets
         case reviewDepth = "review-depth"
         var id: String { rawValue }
     }
@@ -407,6 +407,10 @@ struct RootView: View {
                 NavigationStack { ScrollView { ImportingHistoryView(player: player) {}.padding(Layout.gutter) }.screenBackground() }
             }
         case .welcome: WelcomeScreen()
+        case .widgets:
+            #if DEBUG
+            WidgetGallery()
+            #endif
         case .firstImport:
             if let player = model.selectedPlayer {
                 NavigationStack {

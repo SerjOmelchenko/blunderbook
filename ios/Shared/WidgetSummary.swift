@@ -183,6 +183,9 @@ enum WidgetStyle {
     static let loss = Color(red: 0xFF / 255, green: 0x8A / 255, blue: 0x7A / 255)
     static let draw = Color(red: 0xAE / 255, green: 0xB2 / 255, blue: 0xAA / 255)
     /// Amber stepped down in lightness, outside in, as `AccuracyRings.colors`.
+    static var background: LinearGradient {
+        LinearGradient(colors: [groundTop, ground], startPoint: .top, endPoint: .bottom)
+    }
     static let rings = [brand,
                         Color(red: 0xD9 / 255, green: 0xA0 / 255, blue: 0x43 / 255),
                         Color(red: 0xB9 / 255, green: 0x89 / 255, blue: 0x3F / 255)]

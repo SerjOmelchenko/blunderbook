@@ -161,3 +161,60 @@ struct BlunderbookShortcuts: AppShortcutsProvider {
                     systemImageName: "exclamationmark.triangle.fill")
     }
 }
+
+// MARK: - Development
+
+#if DEBUG
+/// Development only (`-open-sheet widgets`): the widgets' views at widget sizes, with what the
+/// app last wrote for them, then their free-plan and empty states.
+struct WidgetGallery: View {
+    var body: some View {
+        let summary = WidgetStore.read()
+        let live = SummaryEntry(player: summary?.player(id: nil), isPremium: summary?.isPremium ?? false)
+        let free = SummaryEntry(player: live.player, isPremium: false)
+        let empty = SummaryEntry(isPremium: true)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 14) {
+                    tile(.small) { RingsWidgetView(entry: live, shape: .small) }
+                    tile(.medium) { RingsWidgetView(entry: live, shape: .medium) }
+                }
+                HStack(spacing: 14) {
+                    tile(.small) { LatestGameWidgetView(entry: live, shape: .small) }
+                    tile(.medium) { LatestGameWidgetView(entry: live, shape: .medium) }
+                }
+                HStack(spacing: 14) {
+                    tile(.small) { MistakesWidgetView(entry: live, shape: .small) }
+                    tile(.medium) { MistakesWidgetView(entry: live, shape: .medium) }
+                }
+                HStack(spacing: 14) {
+                    tile(.small) { MistakesWidgetView(entry: free, shape: .small) }
+                    tile(.small) { RingsWidgetView(entry: empty, shape: .small) }
+                    tile(.small) { LatestGameWidgetView(entry: empty, shape: .small) }
+                }
+                HStack(spacing: 14) {
+                    tile(.small) { MistakesWidgetView(entry: empty, shape: .small) }
+                    RingsWidgetView(entry: live, shape: .circular)
+                        .foregroundStyle(.white)
+                        .frame(width: 72, height: 72)
+                        .background(Circle().fill(Color.white.opacity(0.12)))
+                    RingsWidgetView(entry: empty, shape: .circular)
+                        .foregroundStyle(.white)
+                        .frame(width: 72, height: 72)
+                        .background(Circle().fill(Color.white.opacity(0.12)))
+                }
+            }
+            .padding(16)
+        }
+        .background(Color(white: 0.22).ignoresSafeArea())
+    }
+
+    private func tile<Content: View>(_ shape: WidgetShape, @ViewBuilder content: () -> Content) -> some View {
+        content()
+            .padding(16)
+            .frame(width: shape == .medium ? 338 : 158, height: 158)
+            .background(WidgetStyle.background)
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+}
+#endif

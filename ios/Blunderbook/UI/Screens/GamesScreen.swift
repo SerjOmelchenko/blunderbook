@@ -40,7 +40,6 @@ struct GameRow: View {
         }
         .frame(minHeight: 64)
         .contentShape(Rectangle())
-        .tipTarget(.row, of: entry)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityText)
     }
@@ -101,7 +100,6 @@ struct GameRowRings: View {
                     .frame(minWidth: figureWidth, alignment: .trailing)
                     .lineLimit(1)
                     .opacity(isRevealing ? 0 : 1)
-                    .tipTarget(.figure, of: entry)
                     .accessibilityHidden(true)
                 Button(action: tap) {
                     AccuracyRings(phase: phase)
@@ -121,7 +119,6 @@ struct GameRowRings: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .tipTarget(.rings, of: entry)
                 // Not disabled while busy: a disabled button dims, and the spin should stay bright.
                 // One game at a time: grey rings wait while another game is analysed.
                 .disabled(phase == .inactive && (!model.canAnalyse || model.isAnalysingAGame))
@@ -158,9 +155,11 @@ struct GameRowRings: View {
         case .inactive:
             if model.analyseThenOpen(gameKey: entry.game.gameKey) == nil {
                 model.rowRingsFrame = (entry.game.gameKey, ringsFrame)
-                model.tips.showAnalysisNoteIfFirst()
+                model.tips.markSeen(.gamesFirstOpen)
             }
-        case .values: openMistakes(gameKey: entry.game.gameKey)
+        case .values:
+            model.tips.markSeen(.gamesFirstAnalysed)
+            openMistakes(gameKey: entry.game.gameKey)
         case .busy: break
         }
     }
@@ -199,12 +198,23 @@ struct GameList: View {
     var columns = 1
     var onNearEnd: (() -> Void)?
 
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
+        // The first-run guidance: one line inside the row it is about (`FirstRunTips`).
+        let hints = model.tips.hints(for: entries, canStartAnalysis: model.canAnalyse && !model.isAnalysingAGame)
+        rows(hints: hints)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: hints)
+    }
+
+    @ViewBuilder
+    private func rows(hints: [String: FirstRunTips.RowHint]) -> some View {
         if columns > 1 {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: columns),
                       spacing: 12) {
                 ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                    row(entry, index: index)
+                    row(entry, index: index, hint: hints[entry.game.gameKey])
                         .padding(.leading, 18)
                         .padding(.trailing, 10)
                         .padding(.vertical, 4)
@@ -215,7 +225,7 @@ struct GameList: View {
         } else {
             LazyVStack(spacing: 0) {
                 ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                    row(entry, index: index)
+                    row(entry, index: index, hint: hints[entry.game.gameKey])
                         .padding(.leading, Layout.contentInset)
                         .padding(.trailing, Layout.contentInset - 6)
                     Hairline().padding(.leading, Layout.contentInset + 34)
@@ -226,13 +236,19 @@ struct GameList: View {
 
     /// Two targets side by side, never one inside the other: the row opens the game as it is,
     /// without starting an analysis; the rings act on their own.
-    private func row(_ entry: GameListEntry, index: Int) -> some View {
-        HStack(spacing: 4) {
-            NavigationLink(value: Route.game(gameKey: entry.game.gameKey, ply: nil)) {
-                GameRow(entry: entry)
+    private func row(_ entry: GameListEntry, index: Int, hint: FirstRunTips.RowHint?) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                NavigationLink(value: Route.game(gameKey: entry.game.gameKey, ply: nil)) {
+                    GameRow(entry: entry)
+                }
+                .buttonStyle(.plain)
+                GameRowRings(entry: entry)
             }
-            .buttonStyle(.plain)
-            GameRowRings(entry: entry)
+            if let hint {
+                RowHintLine(hint: hint)
+                    .transition(.opacity)
+            }
         }
         .onAppear {
             if index >= entries.count - 15 { onNearEnd?() }

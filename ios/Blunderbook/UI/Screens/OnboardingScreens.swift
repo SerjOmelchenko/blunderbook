@@ -11,76 +11,149 @@ import SwiftUI
 
 // MARK: - W01 Welcome
 
+/// The first run, one screen from start to finish: the welcome, then finding a player, then
+/// the download, each taking the place of the one before. The download teaches the rings while
+/// the games arrive, and hands over to Games when it is done.
 struct WelcomeScreen: View {
     @Environment(AppModel.self) private var model
-    @State private var showsAddPlayer = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isAddingPlayer = false
+    @State private var isImporting = false
     @State private var showsImport = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("\u{265E}")
-                            .font(.system(size: 64))
-                            .foregroundStyle(Palette.brand)
-                            .accessibilityHidden(true)
-                        Text("Find the moves\nthat matter.")
-                            .font(.display(.largeTitle))
-                            .foregroundStyle(Palette.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text("Follow any public Chess.com or Lichess player. Every game is analysed by Stockfish on this device, move by move.")
-                            .font(.subheadline)
-                            .foregroundStyle(Palette.inkSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.top, 8)
-
-                    VStack(spacing: 10) {
-                        Button("Add a player") {
-                            model.isOnboarding = true
-                            showsAddPlayer = true
-                        }
-                        .buttonStyle(PrimaryButtonStyle())
-                        Button("Import a backup") {
-                            model.isOnboarding = true
-                            showsImport = true
-                        }
-                        .buttonStyle(SecondaryButtonStyle())
-                    }
-
-                    Text("No password is needed and no account is created. This app is independent and not affiliated with Chess.com or Lichess.")
-                        .font(.caption)
-                        .foregroundStyle(Palette.inkTertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    if let bootError = model.bootError {
-                        InfoBanner(title: "The local database could not be opened",
-                                   message: bootError, tone: .error)
+                Group {
+                    if isAddingPlayer {
+                        AddPlayerFlow(isFirstRun: true, isImporting: $isImporting, onDone: finishOnboarding)
+                            .transition(.opacity.combined(with: .offset(y: 16)))
+                    } else {
+                        welcome
+                            .transition(.opacity.combined(with: .offset(y: -16)))
                     }
                 }
                 .padding(Layout.gutter)
                 .readableColumn(Layout.readableColumn)
             }
+            .scrollBounceBehavior(.basedOnSize)
             .screenBackground()
             .navigationTitle("Blunderbook")
             .navigationBarTitleDisplayMode(.inline)
-            .sheet(isPresented: $showsAddPlayer, onDismiss: finishOnboarding) { AddPlayerSheet() }
+            .toolbar {
+                if isAddingPlayer, !isImporting {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Back") { show(addingPlayer: false) }
+                    }
+                }
+            }
             .sheet(isPresented: $showsImport, onDismiss: finishOnboarding) { BackupSheet(startInImport: true) }
         }
     }
 
-    /// Hands over to the main tabs once the sheet has closed, if a player now exists.
+    private var welcome: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 12) {
+                BrandMark()
+                    .padding(.bottom, 6)
+                Text("Find the moves\nthat matter.")
+                    .font(.display(.largeTitle))
+                    .foregroundStyle(Palette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Follow any public Chess.com or Lichess player. Every game is analysed by Stockfish on this device, move by move.")
+                    .font(.body)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.top, 20)
+
+            VStack(spacing: 10) {
+                Button("Add a player") { show(addingPlayer: true) }
+                    .buttonStyle(PrimaryButtonStyle())
+                Button("Import a backup") {
+                    model.isOnboarding = true
+                    showsImport = true
+                }
+                .buttonStyle(SecondaryButtonStyle())
+            }
+
+            Text("No password is needed and no account is created. This app is independent and not affiliated with Chess.com or Lichess.")
+                .font(.caption)
+                .foregroundStyle(Palette.inkTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let bootError = model.bootError {
+                InfoBanner(title: "The local database could not be opened",
+                           message: bootError, tone: .error)
+            }
+        }
+    }
+
+    private func show(addingPlayer: Bool) {
+        // Held until the flow is done: a player exists from the moment it is tracked, and the
+        // tabs must not take over while its games are still arriving.
+        model.isOnboarding = addingPlayer
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.4)) { isAddingPlayer = addingPlayer }
+    }
+
+    /// Hands over to the main tabs, if a player now exists.
     private func finishOnboarding() {
         withAnimation(.smooth(duration: 0.35)) { model.isOnboarding = false }
+        if model.trackedPlayers.isEmpty { isAddingPlayer = false }
+    }
+}
+
+/// The app's mark, as on its icon: the knight of its own piece set inside the three rings.
+struct BrandMark: View {
+    var diameter: CGFloat = 88
+
+    var body: some View {
+        AccuracyRings(phase: .values(game: 84, days30: 66, months12: 63, solved: false), diameter: diameter)
+            .overlay {
+                Image("piece-wN")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: diameter * 0.4, height: diameter * 0.4)
+            }
+            .accessibilityHidden(true)
     }
 }
 
 // MARK: - W02 Add player / W03 Importing history
 
+/// Adding a player from the Players sheet: the same flow as the first run, in a sheet.
 struct AddPlayerSheet: View {
-    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @State private var isImporting = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                AddPlayerFlow(isFirstRun: false, isImporting: $isImporting) { dismiss() }
+                    .padding(Layout.gutter)
+            }
+            .screenBackground()
+            .navigationTitle(isImporting ? "Importing history" : "Add player")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(isImporting ? "Done" : "Cancel") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+/// Finding a player by username, then downloading their games. On the first run the download
+/// also teaches (`FirstRunLessons`) and waits for a tap instead of closing by itself.
+struct AddPlayerFlow: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    let isFirstRun: Bool
+    /// True once the player is tracked and their games are downloading.
+    @Binding var isImporting: Bool
+    var onDone: () -> Void
 
     private enum Stage: Equatable {
         case entry
@@ -96,38 +169,25 @@ struct AddPlayerSheet: View {
     @State private var validationMessage: String?
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    switch stage {
-                    case .entry, .resolving, .resolved:
-                        entryContent
-                    case .importing(let player):
-                        ImportingHistoryView(player: player) { dismiss() }
-                    }
-                }
-                .padding(Layout.gutter)
-            }
-            .screenBackground()
-            .navigationTitle(isImporting ? "Importing history" : "Add player")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(isImporting ? "Done" : "Cancel") { dismiss() }
-                }
+        VStack(alignment: .leading, spacing: 18) {
+            switch stage {
+            case .entry, .resolving, .resolved:
+                entryContent
+            case .importing(let player):
+                ImportingHistoryView(player: player, isFirstRun: isFirstRun, onDone: onDone)
+                    .transition(.opacity.combined(with: .offset(y: 16)))
             }
         }
-    }
-
-    private var isImporting: Bool {
-        if case .importing = stage { return true }
-        return false
+        .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: stage)
+        .onChange(of: stage) { _, stage in
+            if case .importing = stage { isImporting = true } else { isImporting = false }
+        }
     }
 
     @ViewBuilder
     private var entryContent: some View {
-        Text("Search for a \(provider.displayName) account")
-            .font(.display(.title, weight: .regular))
+        Text("Whose games?")
+            .font(.display(.title))
             .foregroundStyle(Palette.ink)
             .fixedSize(horizontal: false, vertical: true)
 
@@ -261,10 +321,12 @@ struct AddPlayerSheet: View {
 }
 
 /// W03. Shows what has arrived so far and lets the person leave without losing the download.
-/// When the download finishes it says so, then closes by itself.
+/// When the download finishes it says so, then closes by itself, except on the first run.
 struct ImportingHistoryView: View {
     @Environment(AppModel.self) private var model
     let player: TrackedPlayer
+    /// The first run teaches while the games arrive, and waits for a tap when they are in.
+    var isFirstRun = false
     var onDone: () -> Void
 
     /// Games stored once the download has finished; nil while it runs.
@@ -312,7 +374,10 @@ struct ImportingHistoryView: View {
                 }
             }
 
-            if finishedCount == nil {
+            if isFirstRun {
+                FirstRunLessons(isWaiting: finishedCount == nil)
+                    .padding(.top, 4)
+            } else if finishedCount == nil {
                 InfoBanner(title: "You can leave this screen",
                            message: player.provider == .chessCom
                                ? "Downloaded games are kept. Chess.com caches its archives, so the newest games can take a few minutes to appear."
@@ -322,6 +387,14 @@ struct ImportingHistoryView: View {
 
             Button(finishedCount == nil ? "Open available games" : "Open games") { onDone() }
                 .buttonStyle(PrimaryButtonStyle())
+            if isFirstRun, finishedCount == nil {
+                Text(player.provider == .chessCom
+                     ? "The download carries on in Games. Chess.com caches its archives, so the newest games can take a few minutes to appear."
+                     : "The download carries on in Games. Lichess sends about 20 games a second, so a long history takes a few minutes.")
+                    .font(.caption)
+                    .foregroundStyle(Palette.inkTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .animation(.smooth(duration: 0.3), value: finishedCount)
         .task { await runImport() }
@@ -344,6 +417,8 @@ struct ImportingHistoryView: View {
         await model.refreshSelectedPlayer()
         guard !Task.isCancelled, model.refreshError == nil else { return }
         finishedCount = (try? model.games.totalGameCount(playerID: player.id)) ?? 0
+        // The first run stays: the lessons may not have been read through yet.
+        guard !isFirstRun else { return }
         try? await Task.sleep(nanoseconds: 1_500_000_000)
         guard !Task.isCancelled else { return }
         onDone()

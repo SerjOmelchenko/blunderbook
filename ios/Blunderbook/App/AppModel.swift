@@ -578,8 +578,6 @@ final class AppModel {
               let entry = (try? games.entry(playerID: player.id, gameKey: pending.gameKey)) ?? nil,
               entry.hasDeepReview, let accuracy = entry.accuracy,
               Date().timeIntervalSince(lastTouchAt) >= Self.revealIdle,
-              // A tip on screen counts as the person reading: the game stays where it is.
-              tips.showing == nil,
               UIApplication.shared.applicationState == .active,
               !UIAccessibility.isVoiceOverRunning,
               !Self.isPresentingSheet else { return }

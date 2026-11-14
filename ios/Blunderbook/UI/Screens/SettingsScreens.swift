@@ -821,6 +821,29 @@ struct AboutScreen: View {
 
                 Panel {
                     VStack(alignment: .leading, spacing: 8) {
+                        SectionHeading(title: "Typeface")
+                        Text("Titles are set in Fraunces, under the SIL Open Font License 1.1.")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        VStack(spacing: 0) {
+                            attributionRow("Face", "Fraunces SemiBold")
+                            Hairline()
+                            attributionRow("Licence", "OFL 1.1")
+                            Hairline()
+                            attributionRow("Modified", "Two fixed cuts of the variable font")
+                        }
+                        Text("Copyright © 2018 The Fraunces Project Authors.")
+                            .font(.caption)
+                            .foregroundStyle(Palette.inkTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Link("Fraunces project", destination: URL(string: "https://github.com/undercasetype/Fraunces")!)
+                            .font(.footnote.weight(.semibold))
+                    }
+                }
+
+                Panel {
+                    VStack(alignment: .leading, spacing: 8) {
                         SectionHeading(title: "Privacy")
                         Text("Games come directly from the public APIs of Chess.com and Lichess. No account is created and no password is ever requested. Purchases go through Apple. The app sends anonymous usage events (which screens are opened, when analysis runs) to PostHog so we can see how it's used. No usernames, games or personal data are sent, and you can turn this off below. Exported backups contain player names and game data, so treat them as personal files.")
                             .font(.footnote)

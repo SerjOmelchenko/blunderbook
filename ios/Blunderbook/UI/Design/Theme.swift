@@ -9,47 +9,50 @@
 
 import SwiftUI
 
-/// The app's visual language, "Night Board": a near-black ground, one amber accent, and the
-/// system face throughout, with tabular figures wherever a number matters.
+/// The app's visual language, "Night Board": a ledger kept at night. A deep green-black ground,
+/// warm paper-white ink, one amber accent, and two faces: Fraunces, a bookish serif, for titles
+/// and the figures a screen leads with; the system face for everything you read or scan, with
+/// tabular figures wherever a number changes in place.
 ///
-/// Content sits directly on the ground — rows split by hairlines rather than boxed in cards — and
-/// Liquid Glass is reserved for the controls that float above it (see `Glass.swift`). The design
-/// is dark by nature, so the app runs in dark appearance and every colour here is a single value.
+/// Content sits directly on the ground — rows split by ruled hairlines rather than boxed in cards
+/// — and Liquid Glass is reserved for the controls that float above it (see `Glass.swift`). The
+/// design is dark by nature, so the app runs in dark appearance and every colour here is a single
+/// value.
 enum Palette {
     static func fixed(_ hex: UInt32) -> Color { Color(UIColor(hex: hex)) }
 
-    // Surfaces
-    static let background = fixed(0x0E0F0E)
-    static let surface = fixed(0x18191A)
-    static let surfaceSunken = fixed(0x141514)
-    static let surfaceRaised = fixed(0x222325)
-    static let line = fixed(0x232423)
-    static let hairline = fixed(0x2E2F2E)
+    // Surfaces: the board's own green, taken down to near-black.
+    static let background = fixed(0x0B100E)
+    static let surface = fixed(0x141A17)
+    static let surfaceSunken = fixed(0x0F1412)
+    static let surfaceRaised = fixed(0x1D2521)
+    static let line = fixed(0x1F2723)
+    static let hairline = fixed(0x2B342F)
 
-    // Text
-    static let ink = fixed(0xF2F2F2)
-    static let inkSecondary = fixed(0x9A9AA0)
-    static let inkTertiary = fixed(0x7C7C82)
+    // Text: paper-white, never pure white.
+    static let ink = fixed(0xF2EFE6)
+    static let inkSecondary = fixed(0x9FA59C)
+    static let inkTertiary = fixed(0x7D847C)
 
     // Accent. Text on an accent fill uses `onBrand`: amber is too light for white text.
     static let brand = fixed(0xF5B546)
     static let brandDeep = fixed(0xD9962A)
-    static let brandSoft = fixed(0x2A2214)
+    static let brandSoft = fixed(0x2A2414)
     static let onBrand = fixed(0x1A1305)
     static let brass = fixed(0xE0A43A)
-    static let brassSoft = fixed(0x2A2214)
+    static let brassSoft = fixed(0x2A2414)
 
     // Board
     static let boardLight = fixed(0xC8CBC4)
     static let boardDark = fixed(0x6B7A70)
-    static let boardFrame = fixed(0x3A3B3A)
+    static let boardFrame = fixed(0x2B342F)
     static let boardHighlight = fixed(0xD9C27A)
-    static let pieceLight = fixed(0xFFFFFF)
-    static let pieceDark = fixed(0x141414)
+    static let pieceLight = fixed(0xF4F0E6)
+    static let pieceDark = fixed(0x1D211F)
 
     // Meaning — each also differs in lightness, and is always paired with text.
     static let win = fixed(0x7ED9A0)
-    static let draw = fixed(0xAEAEB2)
+    static let draw = fixed(0xAEB2AA)
     static let loss = fixed(0xFF8A7A)
     static let improved = fixed(0x7ED9A0)
     static let declined = fixed(0xFF6B5E)
@@ -91,17 +94,65 @@ extension GameOutcome {
     }
 }
 
+/// Fraunces (SIL Open Font License), cut at two optical sizes: one drawn for large display
+/// sizes, one for headings. Both SemiBold; the files are in `Resources/Fonts`.
+enum Typeface {
+    static let display = "FrauncesDisplay-SemiBold"
+    static let title = "FrauncesTitle-SemiBold"
+
+    /// From this size up, the display cut.
+    static let displayFrom: CGFloat = 26
+
+    static func name(for size: CGFloat) -> String { size >= displayFrom ? display : title }
+
+    /// The size each text style has at the default text size.
+    static func size(for style: Font.TextStyle) -> CGFloat {
+        switch style {
+        case .largeTitle: return 34
+        case .title: return 28
+        case .title2: return 22
+        case .title3: return 20
+        case .headline, .body: return 17
+        case .callout: return 16
+        case .subheadline: return 15
+        case .footnote: return 13
+        case .caption: return 12
+        case .caption2: return 11
+        default: return 17
+        }
+    }
+
+    /// Titles in navigation bars take the display face too, scaled with the text size.
+    @MainActor
+    static func applyToNavigationBars() {
+        let bar = UINavigationBar.appearance()
+        if let large = UIFont(name: display, size: 34) {
+            bar.largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large)]
+        }
+        if let inline = UIFont(name: title, size: 18) {
+            bar.titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: inline)]
+        }
+    }
+}
+
 extension Font {
-    /// The system face, scaled by Dynamic Type. Used for headings and any large figure.
+    /// The display face, scaled by Dynamic Type. Used for headings and any large figure.
+    /// `weight` is kept for call sites; the face has one weight.
     static func display(_ style: Font.TextStyle, weight: Font.Weight = .semibold) -> Font {
-        .system(style).weight(weight)
+        let size = Typeface.size(for: style)
+        return .custom(Typeface.name(for: size), size: size, relativeTo: style)
+    }
+
+    /// The display face at a size of its own, scaled with `style`.
+    static func display(size: CGFloat, relativeTo style: Font.TextStyle = .title) -> Font {
+        .custom(Typeface.name(for: size), size: size, relativeTo: style)
     }
 
     /// The single oversized figure a screen leads with, such as the current rating.
-    static var hero: Font { .system(size: 72, weight: .bold).monospacedDigit() }
+    static var hero: Font { .custom(Typeface.display, fixedSize: 76) }
 
     static var eyebrow: Font { .system(.footnote).weight(.regular) }
-    static var numeral: Font { .system(.title2).weight(.semibold).monospacedDigit() }
+    static var numeral: Font { .display(.title2) }
 }
 
 extension View {
@@ -122,7 +173,7 @@ extension UIColor {
 }
 
 enum Layout {
-    static let cardRadius: CGFloat = 22
+    static let cardRadius: CGFloat = 16
     static let controlRadius: CGFloat = 22
     static let gutter: CGFloat = 16
     /// Inset for content that sits directly on the ground, aligned with list rows.

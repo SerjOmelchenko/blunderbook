@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         MainActor.assumeIsolated {
+            Typeface.applyToNavigationBars()
             let background = BackgroundAnalysisController.shared
             background.attach(model: model)
             // Launch handlers must be registered before this method returns.
@@ -40,6 +41,7 @@ struct BlunderbookApp: App {
         WindowGroup {
             RootView()
                 .measuresScreenSpace()
+                .debugCanvas()
                 .environment(appDelegate.model)
                 .tint(Palette.brand)
                 // Night Board is a dark design; it is not offered in light.

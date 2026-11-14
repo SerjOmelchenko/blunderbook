@@ -77,6 +77,20 @@ The board, its squares, coordinates, highlights and move arrows are drawn by the
 `BoardView.swift`. Releases up to 1.0 (6) shipped Colin M.L. Burnett's cburnett set instead
 (GPLv2 or later); it is no longer included.
 
+## Typeface
+
+Titles and the figures a screen leads with are set in **Fraunces**. Everything else uses the
+system typeface.
+
+| | |
+|---|---|
+| Component | Fraunces, two SemiBold cuts (optical sizes 72 and 24) |
+| Copyright | © 2018 The Fraunces Project Authors |
+| Upstream | https://github.com/undercasetype/Fraunces (via https://github.com/google/fonts, `ofl/fraunces`) |
+| Licence | SIL Open Font License 1.1 (`Blunderbook/Resources/Fonts/Fraunces-OFL.txt`, shipped in the app) |
+| Location in this repository | `Blunderbook/Resources/Fonts/` |
+| Modified? | **Yes.** The variable font is instanced to two fixed cuts (weight 600, soft and wonk axes at 0) and their name records set to "Fraunces Display" and "Fraunces Title". The glyphs are unchanged. |
+
 ## Opening names
 
 Opening names and the book of known opening moves come from the Lichess **chess-openings** data

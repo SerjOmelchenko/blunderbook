@@ -1032,7 +1032,7 @@ struct SessionResultView: View {
                 Text("Session complete").eyebrowStyle()
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("\(counted)")
-                        .font(.system(size: 56, weight: .bold).monospacedDigit())
+                        .font(.display(size: 56, relativeTo: .largeTitle))
                         .foregroundStyle(Palette.ink)
                         .contentTransition(.numericText(value: Double(counted)))
                     Text("of \(results.count) at the first try")

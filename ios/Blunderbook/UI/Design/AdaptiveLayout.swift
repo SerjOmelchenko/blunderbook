@@ -74,11 +74,45 @@ extension View {
         modifier(ScreenSpaceReader())
     }
 
+    /// Development only: `-canvas 1180x820` lays the app out at that size and scales it to fit
+    /// the window, to see a landscape or another screen's arrangement without turning the device.
+    @ViewBuilder
+    func debugCanvas() -> some View {
+        #if DEBUG
+        if let size = DebugCanvas.size {
+            GeometryReader { proxy in
+                let scale = min(1, min(proxy.size.width / size.width, proxy.size.height / size.height))
+                self
+                    .frame(width: size.width, height: size.height)
+                    .scaleEffect(scale, anchor: .topLeading)
+                    .frame(width: size.width * scale, height: size.height * scale, alignment: .topLeading)
+            }
+            .background(Color.black)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+
     /// Caps the content at `width` and centres it, beyond Compact. In Compact it does nothing.
     func readableColumn(_ width: CGFloat, margin: CGFloat = 100, alignment: Alignment = .top) -> some View {
         modifier(ReadableColumn(limit: width, margin: margin, alignment: alignment))
     }
 }
+
+#if DEBUG
+enum DebugCanvas {
+    /// The size after `-canvas`, as `WIDTHxHEIGHT` in points.
+    static let size: CGSize? = {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: "-canvas"), index + 1 < arguments.count else { return nil }
+        let parts = arguments[index + 1].split(separator: "x").compactMap { Double($0) }
+        return parts.count == 2 ? CGSize(width: parts[0], height: parts[1]) : nil
+    }()
+}
+#endif
 
 private struct ScreenSpaceReader: ViewModifier {
     @State private var space = ScreenSpace()

@@ -113,9 +113,9 @@ struct AnalyticsScreen: View {
                         .padding(.horizontal, Layout.contentInset)
                 }
                 .padding(.bottom, 40)
-            } else {
-                // A large screen: the rating and its chart on the left, the figures and the
-                // analysis beside them.
+            } else if space.isSideBySide {
+                // A large screen on its side: the rating and its chart on the left, the figures
+                // and the analysis beside them.
                 HStack(alignment: .top, spacing: Layout.sideBySideSpacing) {
                     hero
                         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -126,6 +126,32 @@ struct AnalyticsScreen: View {
                 }
                 .padding(.bottom, 40)
                 .readableColumn(Layout.gridColumn, margin: 0)
+            } else {
+                // A large screen held upright: the rating over a taller chart across the page,
+                // then the figures, then the ways into the analysis two abreast.
+                VStack(alignment: .leading, spacing: 0) {
+                    hero
+                    VStack(alignment: .leading, spacing: 22) {
+                        PlayerContextHeader()
+                        headlineFigures
+                        DerivedDataGroup {
+                            ProvenanceHeader(kicker: "On-device analysis",
+                                             title: "Analysis",
+                                             symbol: "cpu",
+                                             tone: Palette.brand)
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: 2),
+                                      alignment: .leading, spacing: 12) {
+                                quickRows
+                                coverageSection
+                                    .padding(.horizontal, 8)
+                                    .padding(.top, 6)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, Layout.contentInset)
+                    .padding(.top, 8)
+                }
+                .padding(.bottom, 40)
             }
         }
         .defaultScrollAnchor(debugScrollAnchor)
@@ -219,6 +245,8 @@ struct AnalyticsScreen: View {
 
             if snapshot.rating.count > 1 {
                 ratingChart
+                    .clipShape(RoundedRectangle(cornerRadius: chartInset > 0 ? 10 : 0, style: .continuous))
+                    .padding(.leading, chartInset)
                     .padding(.top, 8)
             } else {
                 Spacer().frame(height: 24)
@@ -231,6 +259,16 @@ struct AnalyticsScreen: View {
                 .padding(.bottom, 6)
         }
     }
+
+    /// The chart is taller where the screen has the room.
+    private var chartHeight: CGFloat {
+        if space.isCompact { return 190 }
+        return space.isSideBySide ? 260 : 300
+    }
+
+    /// The chart and the results bar run edge to edge, except beside another column, where
+    /// running off one side only would look cut: there they start at the content inset.
+    private var chartInset: CGFloat { space.isSideBySide ? Layout.contentInset : 0 }
 
     private var dateRangeMenu: some View {
         Menu {
@@ -292,7 +330,7 @@ struct AnalyticsScreen: View {
         .chartYAxis(.hidden)
         .chartPlotStyle { $0.padding(.zero) }
         .chartXSelection(value: $selectedRatingDate)
-        .frame(height: 190)
+        .frame(height: chartHeight)
         .sensoryFeedback(.selection, trigger: day?.start)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Rating chart")
@@ -377,6 +415,7 @@ struct AnalyticsScreen: View {
                 }
             }
             .frame(height: 6)
+            .padding(.leading, chartInset)
 
             HStack(spacing: 16) {
                 legend("Won", counts.win, Palette.win)
@@ -413,9 +452,13 @@ struct AnalyticsScreen: View {
     /// the latest game in the weakest opening, and one at random. Like a game's rings in Games, a
     /// row starts the analysis here; the bottom bar shows it running and, when it lands, you fly
     /// into the game. One game at a time, so there is no row for several.
-    @ViewBuilder
     private var quickAnalysis: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 10) { quickRows }
+    }
+
+    @ViewBuilder
+    private var quickRows: some View {
+        Group {
             pickRow(snapshot.latestGame, symbol: "bolt.fill", title: "Analyse latest game",
                     empty: "No \(model.filters.timeClass.label.lowercased()) games yet") { latest in
                 HStack(spacing: 4) {
@@ -608,7 +651,7 @@ private struct RatingDayCallout: View {
             .foregroundStyle(Palette.inkSecondary)
             // Ratings are identifiers, not quantities: never grouped.
             Text(verbatim: String(day.rating))
-                .font(.title3.weight(.bold))
+                .font(.display(.title3))
                 .foregroundStyle(Palette.ink)
                 .monospacedDigit()
             Text(verbatim: summary)

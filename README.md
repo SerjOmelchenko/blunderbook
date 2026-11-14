@@ -57,8 +57,8 @@ app, the app is the reference.
 ## Licence
 
 Blunderbook links Stockfish, so the whole app is free software under the
-[GNU General Public License v3.0](LICENSE) or later. The chess pieces are Colin M.L. Burnett's
-cburnett set (GPLv2 or later) and opening names come from Lichess's chess-openings data (public
+[GNU General Public License v3.0](LICENSE) or later. The chess pieces are Blunderbook's own
+set, under the same licence, and opening names come from Lichess's chess-openings data (public
 domain); [`ios/NOTICE.md`](ios/NOTICE.md) has the details. Each App Store release is tagged in this
 repository, so the corresponding source of any build can be found.
 

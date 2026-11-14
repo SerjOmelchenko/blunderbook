@@ -803,25 +803,19 @@ struct AboutScreen: View {
                 Panel {
                     VStack(alignment: .leading, spacing: 8) {
                         SectionHeading(title: "Board artwork")
-                        Text("The pieces are the cburnett set, drawn for Wikipedia and used by Lichess. GPLv2 or later, which this app uses under version 3.")
+                        Text("The pieces are Blunderbook's own set, drawn for this app. The board itself is drawn by the app too.")
                             .font(.footnote)
                             .foregroundStyle(Palette.inkSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                         VStack(spacing: 0) {
-                            attributionRow("Set", "cburnett")
+                            attributionRow("Set", "Blunderbook")
                             Hairline()
-                            attributionRow("Artist", "Colin M.L. Burnett")
-                            Hairline()
-                            attributionRow("Licence", "GPLv2 or later")
-                            Hairline()
-                            attributionRow("Modified", "No")
+                            attributionRow("Licence", "GPLv3 or later")
                         }
-                        Text("The twelve SVGs are included unmodified in this app's corresponding source. The board itself is drawn by the app.")
+                        Text("The twelve drawings and the script that writes them are part of this app's corresponding source.")
                             .font(.caption)
                             .foregroundStyle(Palette.inkTertiary)
                             .fixedSize(horizontal: false, vertical: true)
-                        Link("Piece set source", destination: URL(string: "https://github.com/lichess-org/lila/tree/master/public/piece/cburnett")!)
-                            .font(.footnote.weight(.semibold))
                     }
                 }
 

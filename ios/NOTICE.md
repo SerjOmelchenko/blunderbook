@@ -61,21 +61,21 @@ Stockfish is the app's only source of analysis. There is no second engine.
 
 ## Board artwork
 
-The chess pieces are the **cburnett** set — the drawings Colin M.L. Burnett made for Wikipedia,
-also used by Lichess. They are licensed GPLv2 *or later*, so this app uses them under version 3,
-which is what the "or later" clause exists for.
+The chess pieces are Blunderbook's own set, drawn for this app: twelve SVGs built from stacked,
+outlined segments that share one plinth and one ruled collar. They are part of this program and
+carry its licence.
 
 | | |
 |---|---|
-| Component | cburnett piece set |
-| Artist | Colin M.L. Burnett |
-| Upstream | https://github.com/lichess-org/lila/tree/master/public/piece/cburnett |
-| Licence | GNU General Public License v2 or later |
+| Component | Blunderbook piece set |
+| Copyright | © 2026 Serhii Omelchenko |
+| Licence | GNU General Public License v3 or later, as the rest of the app |
 | Location in this repository | `Blunderbook/Assets.xcassets/piece-*.imageset/` |
-| Modified? | **No.** The twelve SVGs are included verbatim. Each is wrapped in an asset-catalogue `Contents.json` so Xcode preserves the vector data, which does not alter the artwork. |
+| Source | `design/pieces/make.py` at the repository root writes the twelve SVGs |
 
-Only the pieces are third-party. The board, its squares, coordinates, highlights and move arrows
-are drawn by the app in `BoardView.swift`.
+The board, its squares, coordinates, highlights and move arrows are drawn by the app in
+`BoardView.swift`. Releases up to 1.0 (6) shipped Colin M.L. Burnett's cburnett set instead
+(GPLv2 or later); it is no longer included.
 
 ## Opening names
 

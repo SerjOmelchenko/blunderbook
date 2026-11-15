@@ -142,7 +142,7 @@ struct RootView: View {
             FiltersSheet(showsDates: model.selectedTab != .games).tracksScreen("Filters").measuresScreenSpace()
         }
         .sheet(isPresented: $showsMistakesPreview) {
-            MistakesPreviewSheet().hostsPaywall().tracksScreen("Mistakes preview").measuresScreenSpace()
+            MistakesPreviewSheet().hostsPaywall().tracksScreen("Mistakes preview").measuresScreenSpace().pageSizedSheet()
         }
         .sheet(item: $trialOffer) { offer in TrialOfferSheet(offer: offer).tracksScreen("Trial offer").measuresScreenSpace() }
         .sheet(item: $debugScreen) { screen in debugView(screen) }

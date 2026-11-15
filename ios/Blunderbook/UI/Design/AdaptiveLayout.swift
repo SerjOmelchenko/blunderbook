@@ -96,6 +96,17 @@ extension View {
         #endif
     }
 
+    /// For a sheet that holds a whole screen's worth, such as the Mistakes preview: on a large
+    /// screen it takes a page's size instead of a form's. On a phone sheets are full height anyway.
+    @ViewBuilder
+    func pageSizedSheet() -> some View {
+        if #available(iOS 18.0, *) {
+            presentationSizing(.page)
+        } else {
+            self
+        }
+    }
+
     /// Caps the content at `width` and centres it, beyond Compact. In Compact it does nothing.
     func readableColumn(_ width: CGFloat, margin: CGFloat = 100, alignment: Alignment = .top) -> some View {
         modifier(ReadableColumn(limit: width, margin: margin, alignment: alignment))

@@ -327,6 +327,9 @@ struct ExploreScreen: View {
     @ViewBuilder
     private var rows: some View {
         modePicker
+            // Across a large upright screen two choices would stretch: they keep a control's width.
+            .frame(maxWidth: space.isCompact || isSideBySide ? .infinity : 420)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, rowInset)
             .padding(.bottom, 8)
         EvaluationLine(score: barScore,

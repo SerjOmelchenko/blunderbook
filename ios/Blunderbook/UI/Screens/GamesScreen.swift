@@ -330,11 +330,15 @@ struct GamesScreen: View {
         .onChange(of: refreshKey) { _, _ in reload(keepingLoaded: true) }
     }
 
-    /// One on a phone; cards in two columns on a large screen, three when it is wide and wider
-    /// than tall.
+    /// One on a phone; cards in two columns on a large screen, three on its side when each card
+    /// still gets the width its line of detail needs (an 11" iPad and up).
     private var columns: Int {
-        space.isCompact ? 1 : space.isSideBySide && space.tier == .wide ? 3 : 2
+        if space.isCompact { return 1 }
+        return space.isSideBySide && space.size.width - Layout.gutter * 2 >= Self.cardWidth * 3 ? 3 : 2
     }
+
+    /// The least a game's card needs to show its opponent, colour, time control and date.
+    private static let cardWidth: CGFloat = 370
 
     // Time control is the first thing that decides which games are listed, so it lives here
     // rather than in Filters; it is shared with Analytics.

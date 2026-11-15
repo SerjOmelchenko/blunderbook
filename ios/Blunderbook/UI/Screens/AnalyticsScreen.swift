@@ -128,7 +128,7 @@ struct AnalyticsScreen: View {
                 .readableColumn(Layout.gridColumn, margin: 0)
             } else {
                 // A large screen held upright: the rating over a taller chart across the page,
-                // then the figures, then the ways into the analysis two abreast.
+                // then the figures, then the ways into the analysis, two abreast where they fit.
                 VStack(alignment: .leading, spacing: 0) {
                     hero
                     VStack(alignment: .leading, spacing: 22) {
@@ -139,7 +139,8 @@ struct AnalyticsScreen: View {
                                              title: "Analysis",
                                              symbol: "cpu",
                                              tone: Palette.brand)
-                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: 2),
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top),
+                                                     count: space.size.width >= 720 ? 2 : 1),
                                       alignment: .leading, spacing: 12) {
                                 quickRows
                                 coverageSection

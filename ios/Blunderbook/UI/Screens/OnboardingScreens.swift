@@ -17,6 +17,7 @@ import SwiftUI
 struct WelcomeScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.screenSpace) private var space
     @State private var isAddingPlayer = false
     @State private var isImporting = false
     @State private var showsImport = false
@@ -38,7 +39,9 @@ struct WelcomeScreen: View {
                     }
                 }
                 .padding(Layout.gutter)
-                .readableColumn(Layout.readableColumn)
+                // On a large screen the flow sits in the middle of the page, not at its top.
+                .frame(minHeight: space.isCompact ? nil : max(0, space.size.height - 200), alignment: .center)
+                .readableColumn(Layout.readableColumn, alignment: .center)
             }
             .scrollBounceBehavior(.basedOnSize)
             .screenBackground()
@@ -58,7 +61,7 @@ struct WelcomeScreen: View {
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 24) {
             VStack(alignment: .leading, spacing: 12) {
-                BrandMark()
+                BrandMark(diameter: space.isCompact ? 88 : 120)
                     .padding(.bottom, 6)
                 Text("Find the moves\nthat matter.")
                     .font(.display(.largeTitle))

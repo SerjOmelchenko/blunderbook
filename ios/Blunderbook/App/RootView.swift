@@ -191,7 +191,7 @@ struct RootView: View {
 
     private var widgetSummaryKey: String {
         "\(model.dataVersion)|\(model.coordinator.counts.completed)|\(model.selectedPlayer?.id.uuidString ?? "")|"
-            + "\(model.filters)|\(model.isMistakesLocked)|\(model.trackedPlayers.count)"
+            + "\(model.filters)|\(model.isMistakesLocked)|\(model.entitlement.state == .unknown)|\(model.trackedPlayers.count)"
     }
 
     /// Opens what a widget, a shortcut or a link asked for, for the player it names. Before the
@@ -371,12 +371,6 @@ struct RootView: View {
            let first = (try? model.statistics.occurrences(playerID: player.id, filters: model.filters,
                                                            scope: model.scope, limit: 1))?.first {
             paths[model.selectedTab] = [.mistakeDrill(first)]
-        }
-        if let url = DevelopmentSeed.startupLink {
-            Task {
-                try? await Task.sleep(for: .seconds(2))
-                model.pendingLink = WidgetLink(url: url)
-            }
         }
         switch DevelopmentSeed.startupSheet {
         case "settings": showsSettings = true

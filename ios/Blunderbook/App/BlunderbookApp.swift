@@ -19,6 +19,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         MainActor.assumeIsolated {
             Typeface.applyToNavigationBars()
             AppModel.current = model
+            #if DEBUG
+            // As a widget tapped while the app was not running: the link is there before any view.
+            if let url = DevelopmentSeed.startupLink { model.pendingLink = WidgetLink(url: url) }
+            #endif
             let background = BackgroundAnalysisController.shared
             background.attach(model: model)
             // Launch handlers must be registered before this method returns.

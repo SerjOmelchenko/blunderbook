@@ -20,6 +20,9 @@ enum WidgetSummaryWriter {
     private static var lastWritten: WidgetSummary?
 
     static func refresh(from model: AppModel) {
+        // Until the App Store has answered, the plan is not known: writing now would lock a
+        // subscriber's mistakes widget at every launch.
+        guard model.entitlement.state != .unknown || !model.isMistakesLocked else { return }
         let summary = summary(from: model)
         guard summary != lastWritten else { return }
         do {

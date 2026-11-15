@@ -31,7 +31,8 @@ struct SummaryProvider: AppIntentTimelineProvider {
     }
 
     func timeline(for configuration: SelectPlayerIntent, in context: Context) async -> Timeline<SummaryEntry> {
-        Timeline(entries: [entry(for: configuration)], policy: .never)
+        // The app reloads the widgets whenever it writes. The hourly pass only keeps "2h ago" true.
+        Timeline(entries: [entry(for: configuration)], policy: .after(Date().addingTimeInterval(3600)))
     }
 
     private func entry(for configuration: SelectPlayerIntent) -> SummaryEntry {

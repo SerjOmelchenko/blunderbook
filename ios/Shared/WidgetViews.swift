@@ -28,7 +28,8 @@ enum WidgetShape {
 }
 
 /// One entry: the summary as the app last wrote it, and the player this widget shows. The app
-/// asks WidgetKit to reload whenever it writes, so there is nothing to schedule.
+/// asks WidgetKit to reload whenever it writes; between writes only the words for how long ago
+/// a game was played change.
 struct SummaryEntry: TimelineEntry {
     var date = Date()
     var player: WidgetSummary.Player?

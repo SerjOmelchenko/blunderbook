@@ -26,7 +26,11 @@ struct WelcomeScreen: View {
             ScrollView {
                 Group {
                     if isAddingPlayer {
-                        AddPlayerFlow(isFirstRun: true, isImporting: $isImporting, onDone: finishOnboarding)
+                        AddPlayerFlow(isFirstRun: true, isImporting: $isImporting) {
+                            // "Open games": the first run ends on the list its lessons were about.
+                            model.selectedTab = .games
+                            finishOnboarding()
+                        }
                             .transition(.opacity.combined(with: .offset(y: 16)))
                     } else {
                         welcome

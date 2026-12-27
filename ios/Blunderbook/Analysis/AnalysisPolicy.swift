@@ -14,8 +14,8 @@ import Foundation
 /// **eval-v1**: Stockfish searches every position of a game once, from a cleared hash, and its
 /// evaluation and line are stored as they come. Nothing else is computed or kept: no move labels,
 /// no accuracy, no confirmation searches. How a move moved the evaluation bar is worked out on
-/// screen from the two stored evaluations around it. A deeper three-line look runs live when a
-/// game is opened (`LiveLinesModel`), and a game can be deep-reviewed on request (`DeepReview`).
+/// screen from the two stored evaluations around it. A three-line look runs live at the
+/// position on the board (`LiveLinesModel`), and a game can be deep-reviewed on request (`DeepReview`).
 ///
 /// Every stored analysis records this identifier with the engine and network versions. Any
 /// complete analysis, whatever its policy, is shown: they all hold Stockfish evaluations of the

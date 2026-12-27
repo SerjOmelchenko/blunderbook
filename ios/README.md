@@ -75,9 +75,9 @@ For the ordinary path, run the app and add a real Chess.com or Lichess username.
 
 ## What works end to end
 
-Add a player → their monthly archives download → games appear → open a game and it is analysed in
-depth → a saved review with an evaluation graph, each move's effect on the evaluation bar, accuracy,
-and Stockfish's three live lines for any position → mistakes collected and drilled → export and
+Add a player → their monthly archives download → games appear → tap a game's rings and it is
+analysed in depth → a saved review with an evaluation graph, each move's effect on the evaluation bar,
+accuracy, and Stockfish's three live lines for any position → mistakes collected and drilled → export and
 re-import everything.
 
 | Area | State |
@@ -104,7 +104,7 @@ through its C++ API.
 
 | | |
 |---|---|
-| Search | `go nodes 100000` once per position for `eval-v1`; the review depth for an in-depth review; a deeper three-line search live when a position is shown |
+| Search | `go nodes 100000` once per position for `eval-v1`; the review depth for an in-depth review; a live three-line search (`go nodes 400000`) of the position on the board, in an analysed game or in Explore |
 | Settings | Threads 1, Hash 64 MiB per engine, MultiPV 1, full strength, no ponder, Chess960 off |
 | Engines | From the device's own core counts: `P − 1` performance-core engines and `⌊E / 2⌋` efficiency-core ones (at least one of each), at most 8 in all and at most one per GiB of memory, so the phone stays usable. All share one copy of the network |
 | Network | `nn-1a298aa575a0` (94 MB), bundled |

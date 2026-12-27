@@ -652,8 +652,8 @@ struct HowAnalysisWorksScreen: View {
                 section("The evaluation bar",
                         "The bar shows White's share for an evaluation: 100 / (1 + e^(\u{2212}0.00368208 \u{00D7} cp)), full for a forced mate. Each move shows how far it moved the bar towards the side that played it, or away from it.")
 
-                section("A deeper look on demand",
-                        "Open any position and Stockfish searches it again live, deeper, and shows its three best lines.")
+                section("A live look at any position",
+                        "In an analysed game or in Explore, Stockfish searches the position on the board live and shows its three best lines.")
 
                 section("In depth, for any game",
                         "Tap a game's rings and it is analysed in depth, with every move scored. Stockfish searches every position at \(model.coordinator.effectiveReviewDepth.nodesPerPosition.formatted()) nodes (\(model.coordinator.effectiveReviewDepth.title), set in Settings under Review depth), and each move is scored from the positions before and after it. A move's loss is how many points of the bar it gave away, never less than zero.")

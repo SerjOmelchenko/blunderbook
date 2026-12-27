@@ -791,7 +791,7 @@ struct AboutScreen: View {
                             Hairline()
                             attributionRow("Modified", "Memory sharing only (shm.h)")
                         }
-                        Text("Copyright © 2004–2026 The Stockfish developers. Its sources are vendored unmodified and included in this app's corresponding source.")
+                        Text("Copyright © 2004–2026 The Stockfish developers. One source file is changed, as listed above, and the desktop launcher and build files are left out. The sources are part of this app's corresponding source.")
                             .font(.caption)
                             .foregroundStyle(Palette.inkTertiary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -838,6 +838,29 @@ struct AboutScreen: View {
                             .foregroundStyle(Palette.inkTertiary)
                             .fixedSize(horizontal: false, vertical: true)
                         Link("Fraunces project", destination: URL(string: "https://github.com/undercasetype/Fraunces")!)
+                            .font(.footnote.weight(.semibold))
+                    }
+                }
+
+                Panel {
+                    VStack(alignment: .leading, spacing: 8) {
+                        SectionHeading(title: "Opening names")
+                        Text("Opening names and the known opening moves come from chess-openings, a data set kept by Lichess.")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        VStack(spacing: 0) {
+                            attributionRow("Data", "lichess-org/chess-openings")
+                            Hairline()
+                            attributionRow("Licence", "Public domain (CC0 1.0)")
+                            Hairline()
+                            attributionRow("Modified", "No, its five files are joined into one")
+                        }
+                        Text("The data is in the public domain. Where copyright applies, it is released under CC0 1.0.")
+                            .font(.caption)
+                            .foregroundStyle(Palette.inkTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Link("chess-openings project", destination: URL(string: "https://github.com/lichess-org/chess-openings")!)
                             .font(.footnote.weight(.semibold))
                     }
                 }

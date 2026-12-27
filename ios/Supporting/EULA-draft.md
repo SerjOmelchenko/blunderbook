@@ -40,8 +40,8 @@ The complete corresponding source for this build is published at
 <somelchenko.work@gmail.com> and it will be provided.
 
 This application includes Stockfish (<https://stockfishchess.org>), copyright © 2004–2026 The
-Stockfish developers, also licensed under GPLv3. Stockfish's sources are included, unmodified, in
-the published corresponding source.
+Stockfish developers, also licensed under GPLv3. Its sources, with one file
+modified for this application, are included in the published corresponding source.
 
 The chess pieces are Blunderbook's own set, drawn for this application and licensed with it under
 GPLv3. They are included in the published corresponding source.

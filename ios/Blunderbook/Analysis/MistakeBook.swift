@@ -63,8 +63,9 @@ enum TimeTrait: String, CaseIterable, Hashable, Identifiable {
 extension MistakeOccurrence {
     func has(_ trait: TimeTrait) -> Bool { clock.map(trait.matches) ?? false }
 
-    /// The speed drill is offered for mistakes made against the clock.
-    var isAgainstTheClock: Bool { has(.rushed) || has(.timeTrouble) }
+    /// The speed drill is offered for mistakes made against the clock, in this game or in
+    /// another one with the same position.
+    var isAgainstTheClock: Bool { has(.rushed) || has(.timeTrouble) || repeatsAgainstTheClock }
 
     /// The evaluation before and after, from the player's side: "+1.2 → −3.4".
     var swingText: String {
@@ -193,7 +194,8 @@ struct MistakeBook {
         var title: String
         /// The puzzles listed under it.
         var items: [MistakeOccurrence]
-        /// The errors they stand for that were made that week, counted one by one.
+        /// The errors they stand for that were made that week, counted one by one; a puzzle
+        /// listed only for an older game's error counts as one.
         var errors: [MistakeRef]
         var id: Date { start }
 
@@ -223,6 +225,21 @@ struct MistakeBook {
 
     static let empty = MistakeBook(occurrences: [])
 
+    /// One game's errors out of `all`, each knowing the same position in the other games, so a
+    /// drill opened from the game is the one the whole list opens.
+    static func errors(ofGame gameKey: String, in all: [MistakeOccurrence]) -> [MistakeOccurrence] {
+        let byPosition = Dictionary(grouping: all.filter { !$0.fenBefore.isEmpty }, by: \.positionKey)
+        return all.filter { $0.gameKey == gameKey }.map { error in
+            let others = (byPosition[error.positionKey] ?? []).filter { $0.id != error.id }
+            guard others.contains(where: { $0.gameKey != gameKey }) else { return error }
+            var error = error
+            error.repeats = others.map(\.ref)
+            error.repeatsSameMove = others.allSatisfy { $0.uci == error.uci }
+            error.repeatsAgainstTheClock = others.contains(where: \.isAgainstTheClock)
+            return error
+        }
+    }
+
     init(occurrences: [MistakeOccurrence], now: Date = Date(), calendar: Calendar = .current) {
         self.all = occurrences
         self.now = now
@@ -243,6 +260,7 @@ struct MistakeBook {
             if !occurrence.fenBefore.isEmpty, Set(members.map { occurrences[$0].gameKey } + [occurrence.gameKey]).count > 1 {
                 puzzle.repeats = members.map { occurrences[$0].ref }
                 puzzle.repeatsSameMove = members.allSatisfy { occurrences[$0].uci == occurrence.uci }
+                puzzle.repeatsAgainstTheClock = members.contains { occurrences[$0].isAgainstTheClock }
                 hidden.formUnion(members)
                 repeatedErrors[occurrence.id] = [occurrence] + members.map { occurrences[$0] }
                 repeated += 1
@@ -392,10 +410,12 @@ struct MistakeBook {
                 sections.append(Section(start: start, title: title(week: start, thisWeek: thisWeek), items: [], errors: []))
             }
             sections[sections.count - 1].items.append(item)
-            sections[sections.count - 1].errors += errors(of: item).filter { error in
+            let made = errors(of: item).filter { error in
                 matches(error, kind: kind, focus: focus)
                     && RatingSeries.start(of: error.endTime, period: .week, calendar: calendar) == start
             }.map(\.ref)
+            // Listed for an older game's error alone: the week still shows this one.
+            sections[sections.count - 1].errors += made.isEmpty ? [item.ref] : made
         }
         return sections
     }

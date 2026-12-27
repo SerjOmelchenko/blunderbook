@@ -152,6 +152,44 @@ final class MistakeBookTests: XCTestCase {
         XCTAssertEqual(book.shownCount(kind: nil, focus: nil), book.errors)
     }
 
+    /// Whatever Rushed and Time trouble list can be drilled in ten seconds, from the list, a
+    /// session and the widget alike.
+    @MainActor
+    func testARepeatOnceMadeAgainstTheClockOffersTheSpeedDrill() throws {
+        let fen = ChessBoard.startFEN
+        let calm = MistakeClock(spent: 8, remaining: 200, lowTime: 30, base: 300)
+        let rushed = MistakeClock(spent: 2, remaining: 200, lowTime: 30, base: 300)
+        let short = MistakeClock(spent: 8, remaining: 12, lowTime: 30, base: 300)
+        for (trait, clock) in [(TimeTrait.rushed, rushed), (.timeTrouble, short)] {
+            let book = book([mistake("a", fen: fen, daysAgo: 1, clock: calm), mistake("b", fen: fen, daysAgo: 9, clock: clock)])
+            let listed = try XCTUnwrap(book.shown(kind: nil, focus: .time(trait)).first)
+            XCTAssertEqual(listed.gameKey, "a")
+            XCTAssertEqual(book.sections([listed], focus: .time(trait)).map(\.caption), ["1 error in 1 game"], "never none above a card")
+            for puzzle in [listed, try XCTUnwrap(book.newestUnsolved), try XCTUnwrap(book.trainingPick().first)] {
+                XCTAssertTrue(MistakeDrillModel(occurrence: puzzle).offersSpeedDrill)
+            }
+        }
+        let never = book([mistake("a", fen: fen, daysAgo: 1, clock: calm), mistake("b", fen: fen, daysAgo: 9, clock: calm)])
+        XCTAssertFalse(MistakeDrillModel(occurrence: try XCTUnwrap(never.newestUnsolved)).offersSpeedDrill)
+    }
+
+    /// Opened from a game's rings, the list holds that game's errors alone, but a repeated
+    /// position is still the same puzzle: every game is solved with it and the drill is offered.
+    @MainActor
+    func testOneGamesErrorsKnowTheirRepeats() throws {
+        let fen = ChessBoard.startFEN
+        let calm = MistakeClock(spent: 8, remaining: 200, lowTime: 30, base: 300)
+        let rushed = MistakeClock(spent: 2, remaining: 200, lowTime: 30, base: 300)
+        let every = [mistake("a", fen: fen, daysAgo: 1, clock: calm), mistake("b", fen: fen, daysAgo: 9, clock: rushed),
+                     mistake("c", daysAgo: 10)]
+        let one = book(MistakeBook.errors(ofGame: "a", in: every))
+        XCTAssertEqual(one.all.map(\.gameKey), ["a"])
+        let puzzle = try XCTUnwrap(one.puzzles.first)
+        XCTAssertEqual(puzzle.repeats, [MistakeRef(gameKey: "b", ply: 10)])
+        XCTAssertTrue(MistakeDrillModel(occurrence: puzzle).offersSpeedDrill)
+        XCTAssertEqual(MistakeBook.errors(ofGame: "c", in: every).first?.repeats, [])
+    }
+
     func testAWeekCountsItsOwnErrorsHoweverManyAreListed() {
         let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
         let book = book([mistake("a", fen: fen, daysAgo: 0), mistake("b", fen: fen, daysAgo: 0),

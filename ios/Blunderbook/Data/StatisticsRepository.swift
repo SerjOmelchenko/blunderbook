@@ -157,6 +157,8 @@ struct MistakeOccurrence: Hashable, Identifiable {
     var repeats: [MistakeRef] = []
     /// True when every repeat was the same move.
     var repeatsSameMove = false
+    /// True when a repeat was made against the clock, whether or not this one was.
+    var repeatsAgainstTheClock = false
     var id: String { "\(gameKey)#\(ply)" }
     var ref: MistakeRef { MistakeRef(gameKey: gameKey, ply: ply) }
 

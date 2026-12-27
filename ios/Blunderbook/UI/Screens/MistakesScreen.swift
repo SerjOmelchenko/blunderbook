@@ -101,9 +101,9 @@ struct MistakesScreen: View {
         if gameKey != nil, game == nil { model.mistakesGameKey = nil; return }
         let games = (try? model.statistics.errorBreakdown(playerID: player.id, filters: model.filters, scope: model.scope,
                                                            gameKey: gameKey))?.games ?? 0
-        let occurrences = (try? model.mistakeBook.occurrences(playerID: player.id, filters: model.filters,
-                                                              scope: model.scope, gameKey: gameKey)) ?? []
-        let loaded = MistakeBook(occurrences: occurrences)
+        let every = (try? model.mistakeBook.occurrences(playerID: player.id, filters: model.filters,
+                                                        scope: model.scope)) ?? []
+        let loaded = MistakeBook(occurrences: gameKey.map { MistakeBook.errors(ofGame: $0, in: every) } ?? every)
         // A narrowing that no longer has errors cannot stay.
         let kind = selectedKind.flatMap { selected in loaded.backlog.kinds.contains { $0.category == selected } ? selected : nil }
         let keptFocus = focus.flatMap { loaded.count($0) > 0 && gameKey == nil ? $0 : nil }
@@ -285,8 +285,9 @@ struct MistakesContent: View {
                 }
             } header: {
                 MistakeSectionHeader(section: section)
-                    // A pinned heading is kept while its week stays: tied to its words, it follows them.
-                    .id(section.caption)
+                    // A pinned heading is kept while its week stays: tied to its words too, it
+                    // follows them. The words alone would clash between two weeks.
+                    .id([section.title, section.caption])
             }
         }
         .id(listKey)

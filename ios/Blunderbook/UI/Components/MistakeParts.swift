@@ -413,7 +413,7 @@ struct ClockPanel: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 4) {
                     Image(systemName: trait.symbol).font(.system(size: 10, weight: .bold))
-                    Text(trait.title).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(trait.title).lineLimit(1).minimumScaleFactor(0.65)
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(isSelected ? Palette.brand : Palette.inkSecondary)

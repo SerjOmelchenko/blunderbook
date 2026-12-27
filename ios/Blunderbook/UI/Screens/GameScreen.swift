@@ -615,7 +615,7 @@ struct GameScreen: View {
                 .allowsHitTesting(!review.isSummary)
                 .accessibilityHidden(review.isSummary)
             if review.isSummary, let summary = review.summary {
-                SummaryCard(summary: summary) { go(to: $0) }
+                summaryCard(summary)
                     .transition(.opacity.combined(with: .offset(y: 16)))
             }
         }
@@ -623,7 +623,23 @@ struct GameScreen: View {
         .simultaneousGesture(swipeToStep)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { boardFrame = $0 }
         .layoutValue(key: IsReviewBoard.self, value: true)
+        .layoutValue(key: BoardSpansRow.self, value: review.isSummary && isShortScreen)
         .layoutValue(key: ReviewPane.self, value: .boardSide)
+    }
+
+    /// The board of a short screen is smaller than the card, so there the card takes the full
+    /// width and scrolls within the board's height.
+    @ViewBuilder
+    private func summaryCard(_ summary: ReviewSummary) -> some View {
+        if isShortScreen {
+            ScrollView {
+                SummaryCard(summary: summary) { go(to: $0) }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicatorsFlash(onAppear: true)
+        } else {
+            SummaryCard(summary: summary) { go(to: $0) }
+        }
     }
 
     /// The review on a large screen: the same parts as on a phone, arranged for the space. The
@@ -1586,6 +1602,11 @@ struct IsReviewBoard: LayoutValueKey {
     static let defaultValue = false
 }
 
+/// Set while what is in the board's place needs the row's full width; its height stays the board's.
+struct BoardSpansRow: LayoutValueKey {
+    static let defaultValue = false
+}
+
 /// Stacks the review's rows top to bottom and gives the board the height the others leave, never
 /// more than the full width, so the whole review fits on one screen. A board narrower than the
 /// screen is centred; any height left over falls below the last row.
@@ -1619,7 +1640,8 @@ struct ReviewColumnLayout: SwiftUI.Layout {
                 y += fill
             } else if subview[IsReviewBoard.self] {
                 subview.place(at: CGPoint(x: bounds.midX, y: y), anchor: .top,
-                              proposal: ProposedViewSize(width: side, height: side))
+                              proposal: ProposedViewSize(width: subview[BoardSpansRow.self] ? bounds.width : side,
+                                                         height: side))
                 y += side
             } else {
                 subview.place(at: CGPoint(x: rowX, y: y), anchor: .topLeading,

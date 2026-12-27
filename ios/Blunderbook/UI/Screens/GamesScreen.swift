@@ -15,6 +15,8 @@ import SwiftUI
 /// The row itself opens the game; the rings at its end are a separate control (`GameRowRings`).
 struct GameRow: View {
     let entry: GameListEntry
+    /// A narrow card wraps its line of detail rather than cutting off the date.
+    var detailLines = 1
 
     var body: some View {
         HStack(spacing: 14) {
@@ -33,7 +35,7 @@ struct GameRow: View {
                 Text(meta)
                     .font(.footnote)
                     .foregroundStyle(Palette.inkSecondary)
-                    .lineLimit(1)
+                    .lineLimit(detailLines)
             }
 
             Spacer(minLength: 8)
@@ -240,7 +242,7 @@ struct GameList: View {
         VStack(spacing: 0) {
             HStack(spacing: 4) {
                 NavigationLink(value: Route.game(gameKey: entry.game.gameKey, ply: nil)) {
-                    GameRow(entry: entry)
+                    GameRow(entry: entry, detailLines: columns > 1 ? 2 : 1)
                 }
                 .buttonStyle(.plain)
                 GameRowRings(entry: entry)

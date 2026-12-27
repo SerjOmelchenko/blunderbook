@@ -509,7 +509,9 @@ struct MistakeDrillScreen: View {
                     .padding(.horizontal, Layout.contentInset)
                     .padding(.bottom, 6)
                 if drill.isAvailable {
+                    // Centred where the height, not the width, limits the board.
                     board
+                        .frame(maxWidth: .infinity)
                     feedback
                         .padding(.horizontal, Layout.contentInset)
                         .padding(.top, 12)

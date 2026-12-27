@@ -646,15 +646,22 @@ struct MistakeCard: View {
         HStack(alignment: .top, spacing: 12) {
             board
             VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
-                    Text("\(occurrence.moveNumberLabel) \(occurrence.san)")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
-                    if let severity = occurrence.severity {
-                        Badge(text: severity.label, tone: severity.color)
+                // A narrow card gives the severity its own line, so a long move never breaks.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        move
+                        severityBadge
+                        Spacer(minLength: 0)
+                        stateChip
                     }
-                    Spacer(minLength: 0)
-                    if showsState { StateChip(state: occurrence.state()) }
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 6) {
+                            move
+                            Spacer(minLength: 0)
+                            stateChip
+                        }
+                        severityBadge
+                    }
                 }
                 if !occurrence.kinds.isEmpty {
                     MistakeKindLabels(kinds: occurrence.kinds)
@@ -699,6 +706,25 @@ struct MistakeCard: View {
         .accessibilityElement(children: .combine)
         .accessibilityValue(occurrence.isSolved ? "Solved" : "Not solved")
         .accessibilityHint("Opens the position to find a better move")
+    }
+
+    private var move: some View {
+        Text("\(occurrence.moveNumberLabel) \(occurrence.san)")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Palette.ink)
+            .lineLimit(1)
+    }
+
+    @ViewBuilder
+    private var severityBadge: some View {
+        if let severity = occurrence.severity {
+            Badge(text: severity.label, tone: severity.color)
+        }
+    }
+
+    @ViewBuilder
+    private var stateChip: some View {
+        if showsState { StateChip(state: occurrence.state()) }
     }
 
     private var board: some View {

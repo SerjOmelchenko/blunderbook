@@ -22,6 +22,7 @@ enum SiteLink {
 struct PaywallScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.isLargeWindow) private var isLargeWindow
     @State private var outcome: PurchaseOutcome?
     @State private var isWorking = false
 
@@ -64,40 +65,7 @@ struct PaywallScreen: View {
                         .foregroundStyle(Palette.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    if let outcome { PurchaseOutcomeBanner(outcome: outcome) }
-
-                    VStack(spacing: 10) {
-                        Button {
-                            Task { await purchase() }
-                        } label: {
-                            if isWorking {
-                                ProgressView().tint(.white)
-                            } else {
-                                Text(purchaseTitle)
-                            }
-                        }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .disabled(isWorking || model.entitlement.product == nil)
-
-                        // With a trial on offer the button starts it, so the price that follows sits
-                        // just under it; without one, the price is in the button itself.
-                        if model.entitlement.freeTrialLength != nil {
-                            Text("Then \(model.entitlement.priceDescription). Cancel anytime.")
-                                .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
-                                .frame(maxWidth: .infinity)
-                        }
-
-                        Button("Restore purchases") {
-                            Task {
-                                isWorking = true
-                                let restored = await model.entitlement.restore()
-                                isWorking = false
-                                outcome = restored ? .purchased : .failed("No active subscription was found for this Apple Account.")
-                            }
-                        }
-                        .buttonStyle(SecondaryButtonStyle())
-                    }
+                    if !isLargeWindow { purchaseBlock }
 
                     VStack(alignment: .leading, spacing: 6) {
                         if model.entitlement.freeTrialLength != nil {
@@ -119,11 +87,60 @@ struct PaywallScreen: View {
                 .padding(.bottom, 24)
             }
             .screenBackground()
+            .safeAreaInset(edge: .bottom, spacing: 0) { if isLargeWindow { purchaseBar } }
             .navigationTitle("Plan")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Not now") { dismiss() } } }
             .task { await model.entitlement.refreshTrialEligibility() }
         }
+    }
+
+    /// Buying and restoring. A phone lists it after the features; a sheet over a large screen is
+    /// shorter than its content, so there it stays in view below what scrolls.
+    @ViewBuilder
+    private var purchaseBlock: some View {
+        if let outcome { PurchaseOutcomeBanner(outcome: outcome) }
+
+        VStack(spacing: 10) {
+            Button {
+                Task { await purchase() }
+            } label: {
+                if isWorking {
+                    ProgressView().tint(.white)
+                } else {
+                    Text(purchaseTitle)
+                }
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(isWorking || model.entitlement.product == nil)
+
+            // With a trial on offer the button starts it, so the price that follows sits
+            // just under it; without one, the price is in the button itself.
+            if model.entitlement.freeTrialLength != nil {
+                Text("Then \(model.entitlement.priceDescription). Cancel anytime.")
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .frame(maxWidth: .infinity)
+            }
+
+            Button("Restore purchases") {
+                Task {
+                    isWorking = true
+                    let restored = await model.entitlement.restore()
+                    isWorking = false
+                    outcome = restored ? .purchased : .failed("No active subscription was found for this Apple Account.")
+                }
+            }
+            .buttonStyle(SecondaryButtonStyle())
+        }
+    }
+
+    private var purchaseBar: some View {
+        VStack(spacing: 10) { purchaseBlock }
+            .padding(.horizontal, Layout.gutter)
+            .padding(.top, 10)
+            .padding(.bottom, 16)
+            .background(Palette.background)
     }
 
     private var purchaseTitle: String {

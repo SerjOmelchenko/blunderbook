@@ -647,7 +647,7 @@ struct HowAnalysisWorksScreen: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 section("Stockfish, as it answers",
-                        "Every position of a game is searched once by Stockfish 19, at \(AnalysisPolicy.nodesPerPosition.formatted()) nodes, and its evaluation and line are saved exactly as it gives them. Nothing is relabelled or second-guessed.")
+                        "Every position of a game is searched once by Stockfish 19, at \(model.coordinator.effectiveReviewDepth.nodesPerPosition.formatted()) nodes, and its evaluation and line are saved exactly as it gives them. Nothing is relabelled or second-guessed.")
 
                 section("The evaluation bar",
                         "The bar shows White's share for an evaluation: 100 / (1 + e^(\u{2212}0.00368208 \u{00D7} cp)), full for a forced mate. Each move shows how far it moved the bar towards the side that played it, or away from it.")

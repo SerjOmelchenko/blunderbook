@@ -140,7 +140,7 @@ struct AnalyticsScreen: View {
                                              symbol: "cpu",
                                              tone: Palette.brand)
                             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top),
-                                                     count: space.size.width >= 720 ? 2 : 1),
+                                                     count: space.size.width >= 800 ? 2 : 1),
                                       alignment: .leading, spacing: 12) {
                                 quickRows
                                 coverageSection
@@ -635,7 +635,8 @@ struct RatingDay: Equatable {
     }
 }
 
-/// The glass label that follows a finger along the rating chart.
+/// The label that follows a finger along the rating chart. Solid, so neither the marker line nor
+/// the graph shows through its text.
 private struct RatingDayCallout: View {
     let day: RatingDay
 
@@ -662,7 +663,8 @@ private struct RatingDayCallout: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .glassSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.surfaceRaised))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
     }
 
     private var summary: String {

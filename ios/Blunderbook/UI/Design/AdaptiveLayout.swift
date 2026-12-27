@@ -60,10 +60,21 @@ private struct ScreenSpaceKey: EnvironmentKey {
     static let defaultValue = ScreenSpace()
 }
 
+private struct LargeWindowKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
     var screenSpace: ScreenSpace {
         get { self[ScreenSpaceKey.self] }
         set { self[ScreenSpaceKey.self] = newValue }
+    }
+
+    /// Whether the window is beyond Compact. A sheet measures its own, smaller `screenSpace`; this
+    /// still tells it that it floats over a large screen instead of filling a phone's.
+    var isLargeWindow: Bool {
+        get { self[LargeWindowKey.self] }
+        set { self[LargeWindowKey.self] = newValue }
     }
 }
 
@@ -127,10 +138,12 @@ enum DebugCanvas {
 
 private struct ScreenSpaceReader: ViewModifier {
     @State private var space = ScreenSpace()
+    @Environment(\.isLargeWindow) private var isInLargeWindow
 
     func body(content: Content) -> some View {
         content
             .environment(\.screenSpace, space)
+            .environment(\.isLargeWindow, isInLargeWindow || !space.isCompact)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
                 var size = size
                 #if DEBUG

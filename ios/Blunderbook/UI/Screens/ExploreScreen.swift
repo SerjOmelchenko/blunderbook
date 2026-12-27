@@ -406,7 +406,7 @@ struct ExploreScreen: View {
 
     private func refreshLines() {
         guard explore.isAvailable, !isTooHot, explore.terminal == nil else {
-            liveLines.clear()
+            liveLines.clear(isGameOver: explore.terminal != nil)
             return
         }
         liveLines.analyse(explore.board)

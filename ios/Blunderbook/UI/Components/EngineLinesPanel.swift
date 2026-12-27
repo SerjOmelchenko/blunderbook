@@ -20,7 +20,7 @@ struct EngineLinesPanel: View {
         VStack(alignment: .leading, spacing: 2) {
             if isTooHot {
                 message("Engine lines pause while the phone is too warm.")
-            } else if lines.lines.isEmpty && !lines.isCalculating {
+            } else if lines.isGameOver {
                 message("No moves from here: the game is over.")
             } else if lines.lines.isEmpty {
                 ForEach(0..<LiveLinesModel.lineCount, id: \.self) { _ in

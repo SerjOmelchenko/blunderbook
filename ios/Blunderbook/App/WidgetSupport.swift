@@ -70,17 +70,21 @@ enum WidgetSummaryWriter {
                                         rings: rings(of: entry))
     }
 
-    /// The most recent mistake not solved yet, in the view the Mistakes tab shows.
+    /// The most recent mistake not solved yet, in the view the Mistakes tab shows: read
+    /// from the same book, so ignored mistakes stay out and the clock is there for the speed drill.
     static func nextMistake(of player: TrackedPlayer, in model: AppModel) -> MistakeOccurrence? {
-        (try? model.statistics.occurrences(playerID: player.id, filters: model.filters, scope: model.scope, limit: 50))?
-            .first { !$0.isSolved }
+        unsolved(of: player, in: model)?.first
+    }
+
+    private static func unsolved(of player: TrackedPlayer, in model: AppModel) -> [MistakeOccurrence]? {
+        (try? model.mistakeBook.occurrences(playerID: player.id, filters: model.filters, scope: model.scope))?
+            .filter { !$0.isSolved }
     }
 
     private static func mistakes(of player: TrackedPlayer, in model: AppModel) -> WidgetSummary.Mistakes? {
-        guard let backlog = try? model.statistics.mistakeBacklog(playerID: player.id, filters: model.filters,
-                                                                 scope: model.scope) else { return nil }
-        var mistakes = WidgetSummary.Mistakes(waiting: max(0, backlog.errors - backlog.solved))
-        if mistakes.waiting > 0, let next = nextMistake(of: player, in: model) {
+        guard let unsolved = unsolved(of: player, in: model) else { return nil }
+        var mistakes = WidgetSummary.Mistakes(waiting: unsolved.count)
+        if let next = unsolved.first {
             mistakes.move = "\(next.moveNumberLabel) \(next.san)"
             mistakes.severity = next.severity?.label
             mistakes.boardFile = drawBoard(of: next, player: player)

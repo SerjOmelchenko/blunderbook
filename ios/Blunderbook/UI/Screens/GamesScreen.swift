@@ -406,15 +406,20 @@ struct GamesScreen: View {
 
     @ViewBuilder
     private var emptyState: some View {
-        if segment == .saved {
+        switch GamesEmptyReason(savedOnly: segment == .saved, player: model.selectedPlayer, isRefreshing: model.isRefreshing) {
+        case .nothingAnalysed:
             EmptyState(symbol: "bookmark",
                        title: "No analysed games yet",
                        message: "Analyse any game and its review stays here for good.")
-        } else if model.selectedPlayer?.status == .offline {
+        case .stillDownloading:
+            EmptyState(symbol: "arrow.down.circle",
+                       title: "Games are still arriving",
+                       message: "They appear here as they come in. Another time class may already have some.")
+        case .offline:
             EmptyState(symbol: "wifi.slash",
                        title: "Offline",
                        message: "Downloaded and analysed games are still here. Pull down to try again.")
-        } else {
+        case .noMatch:
             EmptyState(symbol: "square.grid.3x3",
                        title: "No games in this view",
                        message: "Try another time class, or widen the filters.",
@@ -542,5 +547,23 @@ struct FiltersSheet: View {
                     if isOn { draft.colors.insert(color) } else { draft.colors.remove(color) }
                     if draft.colors.isEmpty { draft.colors = [color == .white ? .black : .white] }
                 })
+    }
+}
+
+/// Why the Games list is empty, which decides what it says.
+enum GamesEmptyReason: Equatable {
+    case nothingAnalysed, stillDownloading, offline, noMatch
+
+    init(savedOnly: Bool, player: TrackedPlayer?, isRefreshing: Bool) {
+        if savedOnly {
+            self = .nothingAnalysed
+        } else if isRefreshing, player?.lastSuccessfulRefresh == nil {
+            // The first download: an empty view may only mean its games are not in yet.
+            self = .stillDownloading
+        } else if player?.status == .offline {
+            self = .offline
+        } else {
+            self = .noMatch
+        }
     }
 }

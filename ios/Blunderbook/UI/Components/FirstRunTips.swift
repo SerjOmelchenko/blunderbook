@@ -21,7 +21,7 @@ final class FirstRunTips {
         case gamesFirstOpen = "games_first_open"
         /// The first analysed game is listed: what its rings show, and what tapping them does.
         case gamesFirstAnalysed = "games_first_analysed"
-        /// The first analysis is running: it runs on the phone.
+        /// The first analysis is running: it runs on the device.
         case analysisNote = "analysis_note"
     }
 
@@ -34,12 +34,12 @@ final class FirstRunTips {
         /// On the first analysed game.
         case rings
 
-        var text: String {
+        @MainActor var text: String {
             switch self {
             case .analyse:
                 return "Tap the rings to analyse this game. Tap the row to open it."
             case .onDevice:
-                return "Analysed on your phone: slower than the chess sites, but private, and it works offline for games already loaded. Your phone may feel warm."
+                return "Analysed on your \(DeviceName.current): slower than the chess sites, but private, and it works offline for games already loaded. Your \(DeviceName.current) may feel warm."
             case .rings:
                 return "Your accuracy in this game, over your last 30 days and over your last 12 months. Tap the rings for this game’s mistakes."
             }
@@ -178,8 +178,8 @@ struct FirstRunLessons: View {
         Lesson(title: "Tap the row to open a game",
                text: "Play through any game move by move, analysed or not.",
                art: .row),
-        Lesson(title: "Analysed on your phone",
-               text: "A little slower than the chess sites, but private, and it works offline for games already loaded. Your phone may feel warm.",
+        Lesson(title: "Analysed on your \(DeviceName.current)",
+               text: "A little slower than the chess sites, but private, and it works offline for games already loaded. Your \(DeviceName.current) may feel warm.",
                art: .device),
     ]
 

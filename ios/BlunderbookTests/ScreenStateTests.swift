@@ -1,0 +1,103 @@
+//  Blunderbook — analyse public Chess.com games on your own device.
+//  Copyright (C) 2026 Serhii Omelchenko
+//
+//  This program is free software: you can redistribute it and/or modify it under the terms of the
+//  GNU General Public License as published by the Free Software Foundation, either version 3 of
+//  the License, or (at your option) any later version. This program is distributed WITHOUT ANY
+//  WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
+//  PURPOSE. See the GNU General Public License (LICENSE) for more details.
+
+import SwiftUI
+import XCTest
+@testable import Blunderbook
+
+/// What screens show when something changes under them: a route replaced by a widget's, a list
+/// still being filled, the device they run on.
+@MainActor
+final class ScreenStateTests: XCTestCase {
+    /// Stands for a drill or a game: it takes its value once, into state, as they do.
+    private struct Probe: View {
+        @State private var held: String
+        let seen: (String) -> Void
+
+        init(_ value: String, seen: @escaping (String) -> Void) {
+            _held = State(initialValue: value)
+            self.seen = seen
+        }
+
+        var body: some View { Text(held).onAppear { seen(held) } }
+    }
+
+    @Observable
+    final class Stack { var path: [Route] = [] }
+
+    private struct Host: View {
+        @Bindable var stack: Stack
+        let seen: (String) -> Void
+
+        var body: some View {
+            NavigationStack(path: $stack.path) {
+                Text("Root").navigationDestination(for: Route.self) { route in
+                    RoutedScreen(route: route) { Probe(Self.name(route), seen: seen) }
+                }
+            }
+        }
+
+        static func name(_ route: Route) -> String {
+            switch route {
+            case .game(let key, _): return key
+            case .mistakeDrill(let mistake): return "\(mistake.gameKey)#\(mistake.ply)"
+            default: return route.screenName
+            }
+        }
+    }
+
+    private func mistake(_ game: String) -> MistakeOccurrence {
+        MistakeOccurrence(gameKey: game, ply: 3, san: "e4", moveNumberLabel: "2.", severity: .mistake,
+                          phase: .opening, explanation: "", opponent: "bob", endTime: Date(timeIntervalSince1970: 0),
+                          color: .white)
+    }
+
+    /// With a drill or a game open, a widget's link replaces the route in the same place.
+    func testAReplacedRouteShowsItsOwnScreen() async throws {
+        for (open, next) in [(Route.mistakeDrill(mistake("old")), Route.mistakeDrill(mistake("new"))),
+                             (.game(gameKey: "old", ply: nil), .game(gameKey: "new", ply: nil))] {
+            let stack = Stack()
+            var seen: [String] = []
+            let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            let window = UIWindow(windowScene: scene)
+            window.rootViewController = UIHostingController(rootView: Host(stack: stack) { seen.append($0) })
+            window.makeKeyAndVisible()
+            defer { window.isHidden = true }
+            stack.path = [open]
+            try await waitUntil { seen.last == Host.name(open) }
+            stack.path = [next]
+            try await waitUntil { seen.last == Host.name(next) }
+            XCTAssertEqual(seen, [Host.name(open), Host.name(next)])
+        }
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<60 where !condition() { try await Task.sleep(for: .milliseconds(50)) }
+    }
+
+    func testAnEmptyListSaysGamesAreArrivingDuringTheFirstDownload() {
+        var player = TrackedPlayer(username: "bob", displayUsername: "Bob")
+        player.status = .downloading
+        XCTAssertEqual(GamesEmptyReason(savedOnly: false, player: player, isRefreshing: true), .stillDownloading)
+        XCTAssertEqual(GamesEmptyReason(savedOnly: true, player: player, isRefreshing: true), .nothingAnalysed)
+        player.lastSuccessfulRefresh = Date()
+        XCTAssertEqual(GamesEmptyReason(savedOnly: false, player: player, isRefreshing: true), .noMatch,
+                       "a later check for new games is no reason to wait")
+        player.status = .offline
+        XCTAssertEqual(GamesEmptyReason(savedOnly: false, player: player, isRefreshing: false), .offline)
+    }
+
+    func testTheDeviceIsCalledByItsName() {
+        XCTAssertEqual(DeviceName.name(for: .pad), "iPad")
+        XCTAssertEqual(DeviceName.name(for: .phone), "iPhone")
+        for hint in [FirstRunTips.RowHint.analyse, .onDevice, .rings] {
+            XCTAssertFalse(hint.text.localizedCaseInsensitiveContains("your phone"))
+        }
+    }
+}

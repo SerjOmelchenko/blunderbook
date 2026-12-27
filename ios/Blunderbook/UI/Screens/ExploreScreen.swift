@@ -434,7 +434,7 @@ struct ExploreScreen: View {
                 Text(terminalText(terminal))
                     .foregroundStyle(Palette.ink)
             } else if explore.mode == .engine, isTooHot {
-                Text("The engine pauses while the phone is too warm.")
+                Text("The engine pauses while the \(DeviceName.current) is too warm.")
                     .foregroundStyle(Palette.brass)
             } else if explore.mode == .engine, !liveLines.isAvailable {
                 Text("The engine could not be loaded, so it cannot answer. Play both sides instead.")

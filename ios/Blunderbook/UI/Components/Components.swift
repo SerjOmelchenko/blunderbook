@@ -100,6 +100,22 @@ struct DestructiveButtonStyle: ButtonStyle {
     }
 }
 
+// MARK: - Words
+
+/// What to call the device the app runs on, in a sentence: "your iPad", "the iPhone".
+@MainActor
+enum DeviceName {
+    static var current: String { name(for: UIDevice.current.userInterfaceIdiom) }
+
+    nonisolated static func name(for idiom: UIUserInterfaceIdiom) -> String {
+        switch idiom {
+        case .phone: return "iPhone"
+        case .pad: return "iPad"
+        default: return "device"
+        }
+    }
+}
+
 // MARK: - Small pieces
 
 /// A button title with a lock when the action needs Premium, so that is clear before the tap.

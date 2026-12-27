@@ -19,7 +19,7 @@ struct EngineLinesPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if isTooHot {
-                message("Engine lines pause while the phone is too warm.")
+                message("Engine lines pause while the \(DeviceName.current) is too warm.")
             } else if lines.isGameOver {
                 message("No moves from here: the game is over.")
             } else if lines.lines.isEmpty {

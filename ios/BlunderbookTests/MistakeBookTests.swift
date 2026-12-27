@@ -129,6 +129,48 @@ final class MistakeBookTests: XCTestCase {
         XCTAssertEqual(sections[0].caption, "1 error in 1 game")
     }
 
+    /// The clock panel says 2 rushed: the label over the narrowed list must say 2 as well, and
+    /// the one made in the older game must not go missing because the newest was not rushed.
+    func testANarrowedListCountsTheErrorsItsPanelCounts() {
+        let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+        let rushed = MistakeClock(spent: 2, remaining: 200, lowTime: 30, base: 300)
+        let calm = MistakeClock(spent: 8, remaining: 200, lowTime: 30, base: 300)
+        let book = book([mistake("a", fen: fen, daysAgo: 1, clock: calm, opening: "Italian Game"),
+                         mistake("b", fen: fen, daysAgo: 30, kinds: [.pattern(.allowedFork)], clock: rushed, opening: "Italian Game"),
+                         mistake("c", fen: fen, daysAgo: 31, clock: rushed, opening: "Italian Game"),
+                         mistake("d", daysAgo: 2, clock: calm)])
+        let focus = MistakeFocus.time(.rushed)
+        XCTAssertEqual(book.count(focus), 2)
+        XCTAssertEqual(book.shownCount(kind: nil, focus: focus), 2)
+        XCTAssertEqual(book.shown(kind: nil, focus: focus).map(\.gameKey), ["a"], "listed once, under the newest")
+        XCTAssertEqual(book.shownCount(kind: .pattern(.allowedFork), focus: nil), 1)
+        XCTAssertEqual(book.shown(kind: .pattern(.allowedFork), focus: nil).map(\.gameKey), ["a"])
+        XCTAssertEqual(book.shownCount(kind: .pattern(.undefendedPiece), focus: focus), 1)
+        let opening = MistakeFocus.opening("Italian Game")
+        XCTAssertEqual(book.shownCount(kind: nil, focus: opening), book.count(opening))
+        XCTAssertEqual(book.shownCount(kind: nil, focus: .repeated), book.count(.repeated))
+        XCTAssertEqual(book.shownCount(kind: nil, focus: nil), book.errors)
+    }
+
+    func testAWeekCountsItsOwnErrorsHoweverManyAreListed() {
+        let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+        let book = book([mistake("a", fen: fen, daysAgo: 0), mistake("b", fen: fen, daysAgo: 0),
+                         mistake("c", daysAgo: 0), mistake("d", fen: fen, daysAgo: 60)])
+        let sections = book.sections(book.puzzles)
+        XCTAssertEqual(sections.map(\.caption), ["3 errors in 3 games"], "the one from two months ago is not this week's")
+        let first = MistakeBook.prefix(1, of: sections)
+        XCTAssertEqual(first.map(\.items.count), [1])
+        XCTAssertEqual(first.map(\.caption), ["3 errors in 3 games"], "a shortened list keeps the week's count")
+    }
+
+    /// What the widget opens: the drill must know the other games, or a solve counts for one.
+    func testTheNewestUnsolvedCarriesItsRepeats() {
+        let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+        let book = book([mistake("solved", solved: true), mistake("a", fen: fen, daysAgo: 2), mistake("b", fen: fen, daysAgo: 3)])
+        XCTAssertEqual(book.newestUnsolved?.gameKey, "a")
+        XCTAssertEqual(book.newestUnsolved?.repeats, [MistakeRef(gameKey: "b", ply: 10)])
+    }
+
     func testTrainingTakesDueFirstThenTheLeakThenTheNewest() {
         let due = MistakeReview(drills: 1, streak: 1, lastAt: now.addingTimeInterval(-3 * 86_400),
                                 dueAt: now.addingTimeInterval(-60))

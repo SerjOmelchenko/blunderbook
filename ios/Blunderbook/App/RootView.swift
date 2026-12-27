@@ -35,6 +35,16 @@ enum Route: Hashable {
     }
 }
 
+/// A screen the stack shows for a route. A widget, a shortcut or a link can swap one route for
+/// another of the same kind in the same place, and SwiftUI would then keep the old screen's
+/// state: the drill or the game that was already open. Tied to its route, it starts afresh.
+struct RoutedScreen<Content: View>: View {
+    let route: Route
+    @ViewBuilder let content: Content
+
+    var body: some View { content.id(route) }
+}
+
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -440,7 +450,7 @@ struct RootView: View {
     }
 
     private func destination(_ route: Route) -> some View {
-        routeView(route).tracksScreen(route.screenName)
+        RoutedScreen(route: route) { routeView(route).tracksScreen(route.screenName) }
     }
 
     @ViewBuilder

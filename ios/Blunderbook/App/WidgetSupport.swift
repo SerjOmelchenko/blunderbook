@@ -72,19 +72,21 @@ enum WidgetSummaryWriter {
 
     /// The most recent mistake not solved yet, in the view the Mistakes tab shows: read
     /// from the same book, so ignored mistakes stay out and the clock is there for the speed drill.
+    /// It carries the same position in other games, so solving it here counts for all of them.
     static func nextMistake(of player: TrackedPlayer, in model: AppModel) -> MistakeOccurrence? {
-        unsolved(of: player, in: model)?.first
+        guard let occurrences = occurrences(of: player, in: model) else { return nil }
+        return MistakeBook(occurrences: occurrences).newestUnsolved
     }
 
-    private static func unsolved(of player: TrackedPlayer, in model: AppModel) -> [MistakeOccurrence]? {
-        (try? model.mistakeBook.occurrences(playerID: player.id, filters: model.filters, scope: model.scope))?
-            .filter { !$0.isSolved }
+    private static func occurrences(of player: TrackedPlayer, in model: AppModel) -> [MistakeOccurrence]? {
+        try? model.mistakeBook.occurrences(playerID: player.id, filters: model.filters, scope: model.scope)
     }
 
     private static func mistakes(of player: TrackedPlayer, in model: AppModel) -> WidgetSummary.Mistakes? {
-        guard let unsolved = unsolved(of: player, in: model) else { return nil }
-        var mistakes = WidgetSummary.Mistakes(waiting: unsolved.count)
-        if let next = unsolved.first {
+        guard let occurrences = occurrences(of: player, in: model) else { return nil }
+        let book = MistakeBook(occurrences: occurrences)
+        var mistakes = WidgetSummary.Mistakes(waiting: book.errors - book.solved)
+        if let next = book.newestUnsolved {
             mistakes.move = "\(next.moveNumberLabel) \(next.san)"
             mistakes.severity = next.severity?.label
             mistakes.boardFile = drawBoard(of: next, player: player)

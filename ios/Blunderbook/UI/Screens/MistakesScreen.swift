@@ -182,7 +182,7 @@ struct MistakesContent: View {
             KindChipRow(book: book, selected: $selectedKind, showsTrend: !isOneGame)
                 .id("mistakes-kinds")
             if let focus {
-                FocusPill(focus: focus, count: shown.count) {
+                FocusPill(focus: focus, count: book.shownCount(kind: selectedKind, focus: focus)) {
                     withAnimation(.smooth(duration: 0.3)) { self.focus = nil }
                 }
                 .transition(.opacity.combined(with: .move(edge: .top)))
@@ -243,7 +243,11 @@ struct MistakesContent: View {
 
     @ViewBuilder
     private var list: some View {
+        let shown = shown
         let items = Array(shown.prefix(limit))
+        let sections = isOneGame
+            ? [MistakeBook.Section(start: .distantPast, title: "This game", items: shown, errors: shown.map(\.ref))]
+            : book.sections(shown, kind: selectedKind, focus: focus)
         if items.isEmpty {
             Text("No errors match.")
                 .font(.subheadline)
@@ -251,7 +255,7 @@ struct MistakesContent: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 24)
         }
-        ForEach(isOneGame ? [MistakeBook.Section(start: .distantPast, title: "This game", items: items)] : book.sections(items)) { section in
+        ForEach(MistakeBook.prefix(limit, of: sections)) { section in
             Section {
                 if columns > 1 {
                     // A large screen: each mistake its own card, in a grid.
@@ -281,6 +285,8 @@ struct MistakesContent: View {
                 }
             } header: {
                 MistakeSectionHeader(section: section)
+                    // A pinned heading is kept while its week stays: tied to its words, it follows them.
+                    .id(section.caption)
             }
         }
         .id(listKey)

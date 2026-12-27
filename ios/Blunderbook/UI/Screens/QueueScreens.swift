@@ -111,8 +111,8 @@ struct QueueScreen: View {
         let progress = "\(counts.finished) of \(counts.total) games"
         if coordinator.isPacing {
             let reason = model.conditions.thermalState == .nominal
-                ? "The phone got hot earlier, so fewer engines run for a while."
-                : "The phone is warm, so analysis runs on its efficiency cores only."
+                ? "The \(DeviceName.current) got hot earlier, so fewer engines run for a while."
+                : "The \(DeviceName.current) is warm, so analysis runs on its efficiency cores only."
             return .slowed("\(reason) \(progress).")
         }
         if let label = coordinator.currentGameLabel {
@@ -157,8 +157,8 @@ struct QueueScreen: View {
 
     private var timeLeftCaption: String {
         guard remaining > 0 else { return "Nothing left to analyse." }
-        if coordinator.isEstimating { return "Measured from the first few games on this phone." }
-        return "Time the phone spends analysing; pauses add to it."
+        if coordinator.isEstimating { return "Measured from the first few games on this \(DeviceName.current)." }
+        return "Time the \(DeviceName.current) spends analysing; pauses add to it."
     }
 
     private func figure(title: String, value: String, caption: String) -> some View {

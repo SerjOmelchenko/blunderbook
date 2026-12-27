@@ -1,7 +1,7 @@
 # Blunderbook
 
 **Find the move that lost the game.** Blunderbook is an iPhone and iPad app that downloads every game a
-player has played on Chess.com or Lichess and analyses them on the phone itself with
+player has played on Chess.com or Lichess and analyses the ones they choose on the phone itself with
 [Stockfish 19](https://stockfishchess.org). It shows where each game turned, why, and what the
 engine would have played instead. No account, no server doing the thinking.
 
@@ -18,8 +18,8 @@ engine would have played instead. No account, no server doing the thinking.
   Each account is tracked on its own.
 - **Stockfish on the device.** Every position is searched by Stockfish 19 running in the app,
   and its evaluations are kept exactly as given.
-- **One game, in depth.** Open a game and every move is scored by how far it moved the evaluation
-  bar, with turning points, Stockfish's three best lines for any position, and accuracy.
+- **One game, in depth.** Tap a game's rings and every move is scored by how far it moved the
+  evaluation bar, with turning points, Stockfish's three best lines for any position, and accuracy.
 - **Three accuracy rings:** this game, the last 30 days and the last 12 months, measured the same
   way for both sites.
 - **Mistakes, drilled.** Errors from your reviews in one list, the pattern costing you most, and

@@ -60,7 +60,7 @@ struct PaywallScreen: View {
                         }
                     }
 
-                    Text("Free stays free: analyse any game you open, and keep every review for good.")
+                    Text("Free stays free: analyse any game you choose, and keep every review for good.")
                         .font(.footnote)
                         .foregroundStyle(Palette.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -325,7 +325,7 @@ struct SubscriptionScreen: View {
         case .unknown:
             return "The App Store has not answered yet. Saved reviews are unaffected and purchase-dependent work is paused until it does."
         case .free:
-            return "Every game you open is analysed in depth, free, at up to \(ReviewDepth.deepestFree.title) depth, for \(FreePlan.playersDescription). Premium adds the Mistakes tab, the \(ReviewDepth.deep.title) and \(ReviewDepth.deepest.title) review depths, and any number of players."
+            return "Any game you choose is analysed in depth, free, at up to \(ReviewDepth.deepestFree.title) depth, for \(FreePlan.playersDescription). Premium adds the Mistakes tab, the \(ReviewDepth.deep.title) and \(ReviewDepth.deepest.title) review depths, and any number of players."
         case .subscribed:
             return "Everything is unlocked: the Mistakes tab, the \(ReviewDepth.deep.title) and \(ReviewDepth.deepest.title) review depths, and any number of players."
         case .trial:

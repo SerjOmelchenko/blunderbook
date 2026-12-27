@@ -67,7 +67,7 @@ struct WelcomeScreen: View {
                     .font(.display(.largeTitle))
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Follow any public Chess.com or Lichess player. Every game is analysed by Stockfish on this device, move by move.")
+                Text("Follow any public Chess.com or Lichess player. Choose a game and Stockfish analyses it on this device, move by move.")
                     .font(.body)
                     .foregroundStyle(Palette.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)

@@ -655,8 +655,8 @@ struct HowAnalysisWorksScreen: View {
                 section("A deeper look on demand",
                         "Open any position and Stockfish searches it again live, deeper, and shows its three best lines.")
 
-                section("In depth, for every game",
-                        "Open a game and it is analysed in depth, with every move scored. Stockfish searches every position at \(model.coordinator.effectiveReviewDepth.nodesPerPosition.formatted()) nodes (\(model.coordinator.effectiveReviewDepth.title), set in Settings under Review depth), and each move is scored from the positions before and after it. A move's loss is how many points of the bar it gave away, never less than zero.")
+                section("In depth, for any game",
+                        "Tap a game's rings and it is analysed in depth, with every move scored. Stockfish searches every position at \(model.coordinator.effectiveReviewDepth.nodesPerPosition.formatted()) nodes (\(model.coordinator.effectiveReviewDepth.title), set in Settings under Review depth), and each move is scored from the positions before and after it. A move's loss is how many points of the bar it gave away, never less than zero.")
 
                 thresholds
 
@@ -670,7 +670,7 @@ struct HowAnalysisWorksScreen: View {
                         "A pattern is only attached when a line on the board demonstrates it. If a line does not resolve inside 12 plies, or compensation is unclear, the app says the evaluation dropped and shows the line — it does not invent a cause.")
 
                 section("What the free plan covers",
-                        "Any game you open is analysed in depth, free, as often as you like, at up to \(ReviewDepth.deepestFree.title) depth, for \(FreePlan.playersDescription). Premium adds the Mistakes tab, the \(ReviewDepth.deep.title) and \(ReviewDepth.deepest.title) review depths, and any number of players. Every review you run is kept for good, on either plan.")
+                        "Any game you choose is analysed in depth, free, as often as you like, at up to \(ReviewDepth.deepestFree.title) depth, for \(FreePlan.playersDescription). Premium adds the Mistakes tab, the \(ReviewDepth.deep.title) and \(ReviewDepth.deepest.title) review depths, and any number of players. Every review you run is kept for good, on either plan.")
 
                 section("What it cannot tell you",
                         "Nothing here infers intent, nerves, disconnection or cheating. A recorded result is never substituted for an evaluation: a win on time is not checkmate.")

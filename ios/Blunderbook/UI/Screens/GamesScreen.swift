@@ -15,6 +15,8 @@ import SwiftUI
 /// The row itself opens the game; the rings at its end are a separate control (`GameRowRings`).
 struct GameRow: View {
     let entry: GameListEntry
+    /// A narrow card wraps its line of detail rather than cutting off the date.
+    var detailLines = 1
 
     var body: some View {
         HStack(spacing: 14) {
@@ -33,14 +35,13 @@ struct GameRow: View {
                 Text(meta)
                     .font(.footnote)
                     .foregroundStyle(Palette.inkSecondary)
-                    .lineLimit(1)
+                    .lineLimit(detailLines)
             }
 
             Spacer(minLength: 8)
         }
         .frame(minHeight: 64)
         .contentShape(Rectangle())
-        .tipTarget(.row, of: entry)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityText)
     }
@@ -101,7 +102,6 @@ struct GameRowRings: View {
                     .frame(minWidth: figureWidth, alignment: .trailing)
                     .lineLimit(1)
                     .opacity(isRevealing ? 0 : 1)
-                    .tipTarget(.figure, of: entry)
                     .accessibilityHidden(true)
                 Button(action: tap) {
                     AccuracyRings(phase: phase)
@@ -121,7 +121,6 @@ struct GameRowRings: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .tipTarget(.rings, of: entry)
                 // Not disabled while busy: a disabled button dims, and the spin should stay bright.
                 // One game at a time: grey rings wait while another game is analysed.
                 .disabled(phase == .inactive && (!model.canAnalyse || model.isAnalysingAGame))
@@ -158,9 +157,11 @@ struct GameRowRings: View {
         case .inactive:
             if model.analyseThenOpen(gameKey: entry.game.gameKey) == nil {
                 model.rowRingsFrame = (entry.game.gameKey, ringsFrame)
-                model.tips.showAnalysisNoteIfFirst()
+                model.tips.markSeen(.gamesFirstOpen)
             }
-        case .values: openMistakes(gameKey: entry.game.gameKey)
+        case .values:
+            model.tips.markSeen(.gamesFirstAnalysed)
+            openMistakes(gameKey: entry.game.gameKey)
         case .busy: break
         }
     }
@@ -190,32 +191,69 @@ struct GameRowRings: View {
     }
 }
 
-/// Rows on the ground, split by hairlines inset to the text. With `onNearEnd`, the list asks
-/// for more rows while the last few are still coming into view, so scrolling never stops at a
-/// button.
+/// On a phone, rows on the ground, split by hairlines inset to the text. On a large screen,
+/// the same rows as cards in a grid of `columns`. With `onNearEnd`, the list asks for more rows
+/// while the last few are still coming into view, so scrolling never stops at a button.
 struct GameList: View {
     let entries: [GameListEntry]
+    /// Above one, the rows are cards in a grid.
+    var columns = 1
     var onNearEnd: (() -> Void)?
 
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        LazyVStack(spacing: 0) {
-            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                // Two targets side by side, never one inside the other: the row opens the game
-                // as it is, without starting an analysis; the rings act on their own.
-                HStack(spacing: 4) {
-                    NavigationLink(value: Route.game(gameKey: entry.game.gameKey, ply: nil)) {
-                        GameRow(entry: entry)
-                    }
-                    .buttonStyle(.plain)
-                    GameRowRings(entry: entry)
+        // The first-run guidance: one line inside the row it is about (`FirstRunTips`).
+        let hints = model.tips.hints(for: entries, canStartAnalysis: model.canAnalyse && !model.isAnalysingAGame)
+        rows(hints: hints)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: hints)
+    }
+
+    @ViewBuilder
+    private func rows(hints: [String: FirstRunTips.RowHint]) -> some View {
+        if columns > 1 {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: columns),
+                      spacing: 12) {
+                ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                    row(entry, index: index, hint: hints[entry.game.gameKey])
+                        .padding(.leading, 18)
+                        .padding(.trailing, 10)
+                        .padding(.vertical, 4)
+                        .background(RoundedRectangle(cornerRadius: Layout.cardRadius, style: .continuous)
+                            .fill(Palette.surface))
                 }
-                .padding(.leading, Layout.contentInset)
-                .padding(.trailing, Layout.contentInset - 6)
-                .onAppear {
-                    if index >= entries.count - 15 { onNearEnd?() }
-                }
-                Hairline().padding(.leading, Layout.contentInset + 34)
             }
+        } else {
+            LazyVStack(spacing: 0) {
+                ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                    row(entry, index: index, hint: hints[entry.game.gameKey])
+                        .padding(.leading, Layout.contentInset)
+                        .padding(.trailing, Layout.contentInset - 6)
+                    Hairline().padding(.leading, Layout.contentInset + 34)
+                }
+            }
+        }
+    }
+
+    /// Two targets side by side, never one inside the other: the row opens the game as it is,
+    /// without starting an analysis; the rings act on their own.
+    private func row(_ entry: GameListEntry, index: Int, hint: FirstRunTips.RowHint?) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                NavigationLink(value: Route.game(gameKey: entry.game.gameKey, ply: nil)) {
+                    GameRow(entry: entry, detailLines: columns > 1 ? 2 : 1)
+                }
+                .buttonStyle(.plain)
+                GameRowRings(entry: entry)
+            }
+            if let hint {
+                RowHintLine(hint: hint)
+                    .transition(.opacity)
+            }
+        }
+        .onAppear {
+            if index >= entries.count - 15 { onNearEnd?() }
         }
     }
 }
@@ -231,6 +269,7 @@ struct GamesScreen: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.showPaywall) private var showPaywall
+    @Environment(\.screenSpace) private var space
 
     @State private var segment: Segment = .eligible
     @State private var status: ReviewStatusFilter = .all
@@ -245,25 +284,29 @@ struct GamesScreen: View {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 10) {
                     PlayerContextHeader()
-                    // Time control is the first thing that decides which games are listed, so it
-                    // lives here rather than in Filters; it is shared with Analytics.
-                    ChipRow(items: model.timeClasses, title: \.pickerLabel, selection: Binding(
-                        get: { model.filters.timeClass },
-                        set: { var filters = model.filters; filters.timeClass = $0; model.updateFilters(filters) }
-                    ))
-                    ChipRow(items: Segment.allCases, title: \.label, selection: $segment)
+                    if !space.isCompact {
+                        // A large screen: both pickers share one row above the grid.
+                        HStack(spacing: 24) {
+                            timeClassPicker
+                            segmentPicker.frame(width: 320)
+                        }
+                    } else {
+                        timeClassPicker
+                        segmentPicker
+                    }
                 }
                 .padding(.horizontal, Layout.gutter)
 
                 headerLine
-                    .padding(.horizontal, Layout.contentInset)
+                    .padding(.horizontal, space.isCompact ? Layout.contentInset : Layout.gutter)
                     .padding(.top, 14)
                     .padding(.bottom, 2)
 
                 if entries.isEmpty {
                     emptyState
                 } else {
-                    GameList(entries: entries, onNearEnd: loadMore)
+                    GameList(entries: entries, columns: columns, onNearEnd: loadMore)
+                        .padding(.horizontal, space.isCompact ? 0 : Layout.gutter)
 
                     if hasMore {
                         ProgressView()
@@ -275,15 +318,41 @@ struct GamesScreen: View {
 
                 if segment == .eligible, model.canAnalyse {
                     queueLink
+                        .frame(maxWidth: space.isCompact ? .infinity : 480)
+                        .frame(maxWidth: .infinity)
                         .padding(.horizontal, Layout.gutter)
                         .padding(.top, 28)
                 }
             }
             .padding(.bottom, 40)
+            .readableColumn(Layout.gridColumn, margin: Layout.gutter * 2)
         }
         .refreshable { await model.refreshSelectedPlayer() }
         .task(id: listKey) { reload() }
         .onChange(of: refreshKey) { _, _ in reload(keepingLoaded: true) }
+    }
+
+    /// One on a phone; cards in two columns on a large screen, three on its side when each card
+    /// still gets the width its line of detail needs (an 11" iPad and up).
+    private var columns: Int {
+        if space.isCompact { return 1 }
+        return space.isSideBySide && space.size.width - Layout.gutter * 2 >= Self.cardWidth * 3 ? 3 : 2
+    }
+
+    /// The least a game's card needs to show its opponent, colour, time control and date.
+    private static let cardWidth: CGFloat = 370
+
+    // Time control is the first thing that decides which games are listed, so it lives here
+    // rather than in Filters; it is shared with Analytics.
+    private var timeClassPicker: some View {
+        ChipRow(items: model.timeClasses, title: \.pickerLabel, selection: Binding(
+            get: { model.filters.timeClass },
+            set: { var filters = model.filters; filters.timeClass = $0; model.updateFilters(filters) }
+        ))
+    }
+
+    private var segmentPicker: some View {
+        ChipRow(items: Segment.allCases, title: \.label, selection: $segment)
     }
 
     /// Every game the player has, whatever date range Analytics shows: only the time class,

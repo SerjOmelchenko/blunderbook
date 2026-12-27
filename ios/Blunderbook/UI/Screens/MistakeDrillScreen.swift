@@ -396,6 +396,7 @@ struct MistakeDrillScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.screenSpace) private var space
     @AppStorage("mistakes.speedDrill") private var speedDrill = false
     @State private var queue: [MistakeOccurrence]
     @State private var index = 0
@@ -451,7 +452,9 @@ struct MistakeDrillScreen: View {
         .clipped()
         .screenBackground()
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !isShowingResult { controls }
+            if !isShowingResult, !space.isSideBySide {
+                controls.readableColumn(Layout.largeColumn, margin: Layout.contentInset * 2)
+            }
         }
         .toolbar(.hidden, for: .tabBar)
         .navigationTitle(isSession ? "Training" : "Find a better move")
@@ -493,30 +496,92 @@ struct MistakeDrillScreen: View {
 
     // MARK: Puzzle
 
+    @ViewBuilder
     private var puzzle: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-                .padding(.horizontal, Layout.contentInset)
-                .padding(.bottom, 10)
-            SpeedBar(deadline: drill.deadline, timedOut: drill.timedOut, isOn: drill.offersSpeedDrill && speedDrill)
-                .padding(.horizontal, Layout.contentInset)
-                .padding(.bottom, 6)
-            if drill.isAvailable {
-                BoardView(presentation: drill.presentation, cornerRadius: 0) { square in
-                    drill.tap(square) { markSolved() }
-                }
-                .modifier(Shake(amount: reduceMotion ? 0 : 5, shakes: CGFloat(shake)))
-                .onChange(of: drill.wrongTries) { _, _ in withAnimation(.linear(duration: 0.32)) { shake += 1 } }
-                feedback
+        if space.isSideBySide {
+            sideBySidePuzzle
+        } else if space.isCompact {
+            VStack(alignment: .leading, spacing: 0) {
+                header
                     .padding(.horizontal, Layout.contentInset)
-                    .padding(.top, 12)
-            } else {
-                EmptyState(symbol: "questionmark.square.dashed",
-                           title: "This position could not be read",
-                           message: "Open the game to see the move in context.")
+                    .padding(.bottom, 10)
+                SpeedBar(deadline: drill.deadline, timedOut: drill.timedOut, isOn: drill.offersSpeedDrill && speedDrill)
+                    .padding(.horizontal, Layout.contentInset)
+                    .padding(.bottom, 6)
+                if drill.isAvailable {
+                    // Centred where the height, not the width, limits the board.
+                    board
+                        .frame(maxWidth: .infinity)
+                    feedback
+                        .padding(.horizontal, Layout.contentInset)
+                        .padding(.top, 12)
+                } else {
+                    unreadable
+                }
             }
+        } else {
+            // A large screen held upright: the board as large as the height allows, the text
+            // lined up with its edges.
+            ReviewColumnLayout(rowsMatchBoard: true) {
+                header
+                    .padding(.bottom, 10)
+                SpeedBar(deadline: drill.deadline, timedOut: drill.timedOut, isOn: drill.offersSpeedDrill && speedDrill)
+                    .padding(.bottom, 6)
+                Group {
+                    if drill.isAvailable { board } else { unreadable }
+                }
+                .layoutValue(key: IsReviewBoard.self, value: true)
+                if drill.isAvailable {
+                    feedback
+                        .padding(.top, 12)
+                }
+            }
+            .readableColumn(Layout.largeColumn, margin: Layout.contentInset * 2)
         }
     }
+
+    /// Wide and wider than tall: the board as tall as the screen allows on the left, the
+    /// puzzle's text, feedback and buttons beside it.
+    private var sideBySidePuzzle: some View {
+        GeometryReader { proxy in
+            let side = max(0, min(proxy.size.height,
+                                  proxy.size.width - Layout.sideBySideSpacing - ReviewSideBySideLayout.minimumBesideWidth))
+            HStack(alignment: .top, spacing: Layout.sideBySideSpacing) {
+                Group {
+                    if drill.isAvailable { board } else { unreadable }
+                }
+                .frame(width: side, height: side)
+                VStack(alignment: .leading, spacing: 0) {
+                    header
+                        .padding(.bottom, 10)
+                    SpeedBar(deadline: drill.deadline, timedOut: drill.timedOut, isOn: drill.offersSpeedDrill && speedDrill)
+                        .padding(.bottom, 6)
+                    Hairline()
+                        .padding(.vertical, 8)
+                    if drill.isAvailable { feedback }
+                    Spacer(minLength: 0)
+                    if !isShowingResult { controls }
+                }
+            }
+        }
+        .padding(.horizontal, Layout.contentInset)
+        .padding(.bottom, 8)
+    }
+
+    private var board: some View {
+        BoardView(presentation: drill.presentation, cornerRadius: 0) { square in
+            drill.tap(square) { markSolved() }
+        }
+        .modifier(Shake(amount: reduceMotion ? 0 : 5, shakes: CGFloat(shake)))
+        .onChange(of: drill.wrongTries) { _, _ in withAnimation(.linear(duration: 0.32)) { shake += 1 } }
+    }
+
+    private var unreadable: some View {
+        EmptyState(symbol: "questionmark.square.dashed",
+                   title: "This position could not be read",
+                   message: "Open the game to see the move in context.")
+    }
+
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -744,7 +809,7 @@ struct MistakeDrillScreen: View {
                 }
             }
         }
-        .padding(.horizontal, Layout.gutter)
+        .padding(.horizontal, space.isCompact ? Layout.gutter : 0)
         .padding(.top, 6)
         .padding(.bottom, 4)
         .background(Palette.background)
@@ -969,7 +1034,7 @@ struct SessionResultView: View {
                 Text("Session complete").eyebrowStyle()
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("\(counted)")
-                        .font(.system(size: 56, weight: .bold).monospacedDigit())
+                        .font(.display(size: 56, relativeTo: .largeTitle))
                         .foregroundStyle(Palette.ink)
                         .contentTransition(.numericText(value: Double(counted)))
                     Text("of \(results.count) at the first try")

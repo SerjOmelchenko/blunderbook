@@ -60,6 +60,9 @@ final class LiveLinesModel {
     /// The position `lines` were calculated for.
     private(set) var analysedFEN: String?
     private(set) var isCalculating = false
+    /// The position has no moves left. Never set before that is known, so a screen that has not
+    /// asked yet waits instead of calling the game over.
+    private(set) var isGameOver = false
     /// False when the engine could not be loaded; the review still works without lines.
     private(set) var isAvailable = true
 
@@ -76,12 +79,13 @@ final class LiveLinesModel {
         let current = generation
         let fen = board.fen
         isCalculating = true
+        isGameOver = false
 
         worker.search(board.copy(), token: token) { [weak self] result in
             Task { @MainActor in
                 guard let self, current == self.generation else { return }
                 switch result {
-                case .lines(let lines): self.lines = lines; self.analysedFEN = fen
+                case .lines(let lines): self.lines = lines; self.analysedFEN = fen; self.isGameOver = lines.isEmpty
                 case .unavailable: self.isAvailable = false; self.lines = []; self.analysedFEN = nil
                 case .cancelled: return
                 }
@@ -92,12 +96,13 @@ final class LiveLinesModel {
 
     /// Stops any search, for when the position is not worth calculating (the device is too hot,
     /// or the game is over).
-    func clear() {
+    func clear(isGameOver: Bool = false) {
         cancellation.cancel()
         generation += 1
         lines = []
         analysedFEN = nil
         isCalculating = false
+        self.isGameOver = isGameOver
     }
 }
 

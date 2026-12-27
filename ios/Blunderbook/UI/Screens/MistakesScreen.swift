@@ -63,6 +63,7 @@ struct MistakesScreen: View {
             }
             .padding(Layout.gutter)
             .padding(.bottom, 60)
+            .readableColumn(Layout.gridColumn, margin: 0)
         }
         .refreshable { await model.refreshSelectedPlayer() }
         .task { await DevelopmentScroll.apply(reader) }
@@ -147,6 +148,7 @@ struct MistakesContent: View {
     /// Nil where mistakes cannot be ignored, as in the preview.
     var ignore: ((MistakeOccurrence) -> Void)?
 
+    @Environment(\.screenSpace) private var space
     @State private var limit = MistakesContent.pageSize
     private static let pageSize = 60
 
@@ -159,14 +161,23 @@ struct MistakesContent: View {
             AllClearPanel(title: isOneGame ? "No errors in this game" : "No errors in this view",
                           message: isOneGame ? "Nothing to solve here." : "Within the current player, filters and plan scope.")
         } else {
-            header
-            LeakPanel(book: book, selectedKind: $selectedKind, showsTrend: !isOneGame)
-                .id("mistakes-leak")
-            if book.time.timed > 0 {
-                ClockPanel(time: book.time, focus: $focus)
-            }
-            if !isOneGame, !book.hotSpots.isEmpty || book.repeatedCount > 0 {
-                HotSpotsPanel(spots: book.hotSpots, repeated: book.repeatedCount, focus: $focus)
+            if space.isCompact {
+                header
+                leakPanel
+                sidePanels
+            } else {
+                // A large screen: two columns of panels. The session on the left with the biggest
+                // leak under it, the clock and the openings beside them; with neither of those,
+                // the leak goes beside the session.
+                HStack(alignment: .top, spacing: 16) {
+                    VStack(spacing: 16) {
+                        header
+                        if hasSidePanels { leakPanel }
+                    }
+                    VStack(spacing: 16) {
+                        if hasSidePanels { sidePanels } else { leakPanel }
+                    }
+                }
             }
             KindChipRow(book: book, selected: $selectedKind, showsTrend: !isOneGame)
                 .id("mistakes-kinds")
@@ -186,6 +197,31 @@ struct MistakesContent: View {
             }
             list
         }
+    }
+
+    private var leakPanel: some View {
+        LeakPanel(book: book, selectedKind: $selectedKind, showsTrend: !isOneGame)
+            .id("mistakes-leak")
+    }
+
+    private var hasSidePanels: Bool {
+        book.time.timed > 0 || (!isOneGame && (!book.hotSpots.isEmpty || book.repeatedCount > 0))
+    }
+
+    @ViewBuilder
+    private var sidePanels: some View {
+        if book.time.timed > 0 {
+            ClockPanel(time: book.time, focus: $focus)
+        }
+        if !isOneGame, !book.hotSpots.isEmpty || book.repeatedCount > 0 {
+            HotSpotsPanel(spots: book.hotSpots, repeated: book.repeatedCount, focus: $focus)
+        }
+    }
+
+    /// One on a phone; cards in two columns on a large screen, three when it is wide and wider
+    /// than tall.
+    private var columns: Int {
+        space.isCompact ? 1 : space.isSideBySide && space.tier == .wide ? 3 : 2
     }
 
     @ViewBuilder
@@ -217,17 +253,32 @@ struct MistakesContent: View {
         }
         ForEach(isOneGame ? [MistakeBook.Section(start: .distantPast, title: "This game", items: items)] : book.sections(items)) { section in
             Section {
-                VStack(spacing: 0) {
-                    ForEach(Array(section.items.enumerated()), id: \.element.id) { index, occurrence in
-                        if index > 0 { Hairline().padding(.leading, 100) }
-                        row(occurrence)
-                            .modifier(RiseIn(index: rank(of: occurrence, in: items)))
-                            .transition(.asymmetric(insertion: .opacity,
-                                                    removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .top))))
+                if columns > 1 {
+                    // A large screen: each mistake its own card, in a grid.
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: columns),
+                              spacing: 12) {
+                        ForEach(section.items) { occurrence in
+                            row(occurrence)
+                                .background(RoundedRectangle(cornerRadius: Layout.cardRadius, style: .continuous).fill(Palette.surface))
+                                .clipShape(RoundedRectangle(cornerRadius: Layout.cardRadius, style: .continuous))
+                                .modifier(RiseIn(index: rank(of: occurrence, in: items)))
+                                .transition(.asymmetric(insertion: .opacity,
+                                                        removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .top))))
+                        }
                     }
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(Array(section.items.enumerated()), id: \.element.id) { index, occurrence in
+                            if index > 0 { Hairline().padding(.leading, 100) }
+                            row(occurrence)
+                                .modifier(RiseIn(index: rank(of: occurrence, in: items)))
+                                .transition(.asymmetric(insertion: .opacity,
+                                                        removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .top))))
+                        }
+                    }
+                    .background(RoundedRectangle(cornerRadius: Layout.cardRadius, style: .continuous).fill(Palette.surface))
+                    .clipShape(RoundedRectangle(cornerRadius: Layout.cardRadius, style: .continuous))
                 }
-                .background(RoundedRectangle(cornerRadius: Layout.cardRadius, style: .continuous).fill(Palette.surface))
-                .clipShape(RoundedRectangle(cornerRadius: Layout.cardRadius, style: .continuous))
             } header: {
                 MistakeSectionHeader(section: section)
             }

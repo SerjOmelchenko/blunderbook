@@ -96,6 +96,7 @@ struct AnalyticsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.showPaywall) private var showPaywall
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.screenSpace) private var space
     @State private var analytics = AnalyticsModel()
     @State private var showsRatingData = false
     /// Where a finger is on the rating chart, while it is there.
@@ -105,27 +106,54 @@ struct AnalyticsScreen: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                hero
-
-                VStack(alignment: .leading, spacing: 22) {
-                    PlayerContextHeader()
-                    headlineFigures
-
-                    // Everything in here is derived from on-device analysis, which only covers
-                    // what has actually been analysed.
-                    DerivedDataGroup {
-                        ProvenanceHeader(kicker: "On-device analysis",
-                                         title: "Analysis",
-                                         symbol: "cpu",
-                                         tone: Palette.brand)
-                        quickAnalysis
-                        coverageSection
-                    }
+            if space.isCompact {
+                VStack(alignment: .leading, spacing: 0) {
+                    hero
+                    details
+                        .padding(.horizontal, Layout.contentInset)
                 }
-                .padding(.horizontal, Layout.contentInset)
+                .padding(.bottom, 40)
+            } else if space.isSideBySide {
+                // A large screen on its side: the rating and its chart on the left, the figures
+                // and the analysis beside them.
+                HStack(alignment: .top, spacing: Layout.sideBySideSpacing) {
+                    hero
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    details
+                        .padding(.top, 12)
+                        .padding(.trailing, Layout.contentInset)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+                .padding(.bottom, 40)
+                .readableColumn(Layout.gridColumn, margin: 0)
+            } else {
+                // A large screen held upright: the rating over a taller chart across the page,
+                // then the figures, then the ways into the analysis, two abreast where they fit.
+                VStack(alignment: .leading, spacing: 0) {
+                    hero
+                    VStack(alignment: .leading, spacing: 22) {
+                        PlayerContextHeader()
+                        headlineFigures
+                        DerivedDataGroup {
+                            ProvenanceHeader(kicker: "On-device analysis",
+                                             title: "Analysis",
+                                             symbol: "cpu",
+                                             tone: Palette.brand)
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top),
+                                                     count: space.size.width >= 800 ? 2 : 1),
+                                      alignment: .leading, spacing: 12) {
+                                quickRows
+                                coverageSection
+                                    .padding(.horizontal, 8)
+                                    .padding(.top, 6)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, Layout.contentInset)
+                    .padding(.top, 8)
+                }
+                .padding(.bottom, 40)
             }
-            .padding(.bottom, 40)
         }
         .defaultScrollAnchor(debugScrollAnchor)
         .toolbar {
@@ -152,6 +180,24 @@ struct AnalyticsScreen: View {
         }
         .sheet(isPresented: $showsRatingData) {
             RatingDataSheet(points: snapshot.rating, timeClass: model.filters.timeClass)
+        }
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            PlayerContextHeader()
+            headlineFigures
+
+            // Everything in here is derived from on-device analysis, which only covers
+            // what has actually been analysed.
+            DerivedDataGroup {
+                ProvenanceHeader(kicker: "On-device analysis",
+                                 title: "Analysis",
+                                 symbol: "cpu",
+                                 tone: Palette.brand)
+                quickAnalysis
+                coverageSection
+            }
         }
     }
 
@@ -200,6 +246,8 @@ struct AnalyticsScreen: View {
 
             if snapshot.rating.count > 1 {
                 ratingChart
+                    .clipShape(RoundedRectangle(cornerRadius: chartInset > 0 ? 10 : 0, style: .continuous))
+                    .padding(.leading, chartInset)
                     .padding(.top, 8)
             } else {
                 Spacer().frame(height: 24)
@@ -212,6 +260,16 @@ struct AnalyticsScreen: View {
                 .padding(.bottom, 6)
         }
     }
+
+    /// The chart is taller where the screen has the room.
+    private var chartHeight: CGFloat {
+        if space.isCompact { return 190 }
+        return space.isSideBySide ? 260 : 300
+    }
+
+    /// The chart and the results bar run edge to edge, except beside another column, where
+    /// running off one side only would look cut: there they start at the content inset.
+    private var chartInset: CGFloat { space.isSideBySide ? Layout.contentInset : 0 }
 
     private var dateRangeMenu: some View {
         Menu {
@@ -273,7 +331,7 @@ struct AnalyticsScreen: View {
         .chartYAxis(.hidden)
         .chartPlotStyle { $0.padding(.zero) }
         .chartXSelection(value: $selectedRatingDate)
-        .frame(height: 190)
+        .frame(height: chartHeight)
         .sensoryFeedback(.selection, trigger: day?.start)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Rating chart")
@@ -358,6 +416,7 @@ struct AnalyticsScreen: View {
                 }
             }
             .frame(height: 6)
+            .padding(.leading, chartInset)
 
             HStack(spacing: 16) {
                 legend("Won", counts.win, Palette.win)
@@ -394,9 +453,13 @@ struct AnalyticsScreen: View {
     /// the latest game in the weakest opening, and one at random. Like a game's rings in Games, a
     /// row starts the analysis here; the bottom bar shows it running and, when it lands, you fly
     /// into the game. One game at a time, so there is no row for several.
-    @ViewBuilder
     private var quickAnalysis: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 10) { quickRows }
+    }
+
+    @ViewBuilder
+    private var quickRows: some View {
+        Group {
             pickRow(snapshot.latestGame, symbol: "bolt.fill", title: "Analyse latest game",
                     empty: "No \(model.filters.timeClass.label.lowercased()) games yet") { latest in
                 HStack(spacing: 4) {
@@ -572,7 +635,8 @@ struct RatingDay: Equatable {
     }
 }
 
-/// The glass label that follows a finger along the rating chart.
+/// The label that follows a finger along the rating chart. Solid, so neither the marker line nor
+/// the graph shows through its text.
 private struct RatingDayCallout: View {
     let day: RatingDay
 
@@ -589,7 +653,7 @@ private struct RatingDayCallout: View {
             .foregroundStyle(Palette.inkSecondary)
             // Ratings are identifiers, not quantities: never grouped.
             Text(verbatim: String(day.rating))
-                .font(.title3.weight(.bold))
+                .font(.display(.title3))
                 .foregroundStyle(Palette.ink)
                 .monospacedDigit()
             Text(verbatim: summary)
@@ -599,7 +663,8 @@ private struct RatingDayCallout: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .glassSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.surfaceRaised))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
     }
 
     private var summary: String {

@@ -69,7 +69,7 @@ final class AnalysisPipelineTests: XCTestCase {
         XCTAssertEqual(first.depth, second.depth)
     }
 
-    func testBulkSearchesRunInTheBackgroundAndScoreTheSame() {
+    func testCoolBulkSearchesRunAtUtilityAndScoreTheSame() {
         let board = ChessBoard(fen: "r1bqkb1r/ppp2ppp/2n5/3np1N1/2B5/8/PPPP1PPP/RNBQK2R w KQkq - 0 6")!
         let token = CancellationToken()
         defer { engine.setWorkload(.interactive) }
@@ -77,8 +77,9 @@ final class AnalysisPipelineTests: XCTestCase {
         engine.setWorkload(.bulkCool)
         engine.newGame()
         let cool = engine.search(board: board.copy(), nodeBudget: 100_000, cancellation: token)
-        // Background QoS is what lets the system keep the search on the efficiency cores.
-        XCTAssertEqual(engine.lastSearchQoSClass, QOS_CLASS_BACKGROUND)
+        // Utility QoS keeps the search on the efficiency cores; background QoS was throttled to
+        // about 75k nodes/s per engine on the phone.
+        XCTAssertEqual(engine.lastSearchQoSClass, QOS_CLASS_UTILITY)
 
         engine.setWorkload(.bulk)
         engine.newGame()

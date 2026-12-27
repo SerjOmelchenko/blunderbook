@@ -61,21 +61,35 @@ Stockfish is the app's only source of analysis. There is no second engine.
 
 ## Board artwork
 
-The chess pieces are the **cburnett** set — the drawings Colin M.L. Burnett made for Wikipedia,
-also used by Lichess. They are licensed GPLv2 *or later*, so this app uses them under version 3,
-which is what the "or later" clause exists for.
+The chess pieces are Blunderbook's own set, drawn for this app: twelve SVGs built from stacked,
+outlined segments that share one plinth and one ruled collar. They are part of this program and
+carry its licence.
 
 | | |
 |---|---|
-| Component | cburnett piece set |
-| Artist | Colin M.L. Burnett |
-| Upstream | https://github.com/lichess-org/lila/tree/master/public/piece/cburnett |
-| Licence | GNU General Public License v2 or later |
+| Component | Blunderbook piece set |
+| Copyright | © 2026 Serhii Omelchenko |
+| Licence | GNU General Public License v3 or later, as the rest of the app |
 | Location in this repository | `Blunderbook/Assets.xcassets/piece-*.imageset/` |
-| Modified? | **No.** The twelve SVGs are included verbatim. Each is wrapped in an asset-catalogue `Contents.json` so Xcode preserves the vector data, which does not alter the artwork. |
+| Source | `design/pieces/make.py` at the repository root writes the twelve SVGs |
 
-Only the pieces are third-party. The board, its squares, coordinates, highlights and move arrows
-are drawn by the app in `BoardView.swift`.
+The board, its squares, coordinates, highlights and move arrows are drawn by the app in
+`BoardView.swift`. Releases up to 1.0 (6) shipped Colin M.L. Burnett's cburnett set instead
+(GPLv2 or later); it is no longer included.
+
+## Typeface
+
+Titles and the figures a screen leads with are set in **Fraunces**. Everything else uses the
+system typeface.
+
+| | |
+|---|---|
+| Component | Fraunces, two SemiBold cuts (optical sizes 72 and 24) |
+| Copyright | © 2018 The Fraunces Project Authors |
+| Upstream | https://github.com/undercasetype/Fraunces (via https://github.com/google/fonts, `ofl/fraunces`) |
+| Licence | SIL Open Font License 1.1 (`Shared/Fonts/Fraunces-OFL.txt`, shipped in the app) |
+| Location in this repository | `Shared/Fonts/` |
+| Modified? | **Yes.** The variable font is instanced to two fixed cuts (weight 600, soft and wonk axes at 0) and their name records set to "Fraunces Display" and "Fraunces Title". The glyphs are unchanged. |
 
 ## Opening names
 

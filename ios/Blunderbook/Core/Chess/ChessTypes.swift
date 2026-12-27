@@ -86,7 +86,7 @@ struct Piece: Hashable, Codable {
         return color == .white ? Character(String(base).uppercased()) : base
     }
 
-    /// Asset-catalogue name of this piece's artwork (the cburnett set, see NOTICE.md).
+    /// Asset-catalogue name of this piece's artwork (Blunderbook's own set, see NOTICE.md).
     var artworkName: String {
         let colour = self.color == .white ? "w" : "b"
         let letter: String

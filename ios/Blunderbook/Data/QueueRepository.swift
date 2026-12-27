@@ -332,6 +332,8 @@ enum PreferenceKey {
     static let usageAnalyticsOff = "usage_analytics_off"
     /// "1" once the free-trial offer after an analysed game has been shown (`TrialOffer`).
     static let trialOfferShown = "trial_offer_shown"
-    /// "1" once that first-run tip has been shown (`FirstRunTips.Moment`).
+    /// "1" once that part of the first-run teaching is over (`FirstRunTips.Moment`).
     static func tipSeen(_ moment: String) -> String { "tip_seen_\(moment)" }
+    /// How many launches have shown that first-run tip, for the one that goes by itself.
+    static func tipShownCount(_ moment: String) -> String { "tip_shown_\(moment)" }
 }

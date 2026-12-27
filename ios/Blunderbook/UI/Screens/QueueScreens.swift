@@ -36,6 +36,7 @@ struct QueueScreen: View {
             .padding(.horizontal, Layout.contentInset)
             .padding(.top, 12)
             .padding(.bottom, 24)
+            .readableColumn(Layout.readableColumn)
         }
         .screenBackground()
         .navigationTitle("Analysis")
@@ -126,7 +127,7 @@ struct QueueScreen: View {
             HStack(spacing: 10) {
                 Circle().fill(status.tone).frame(width: 10, height: 10)
                 Text(status.title)
-                    .font(.largeTitle.weight(.bold))
+                    .font(.display(.largeTitle))
                     .foregroundStyle(Palette.ink)
             }
             .accessibilityElement(children: .combine)
@@ -166,7 +167,7 @@ struct QueueScreen: View {
                 .font(.subheadline)
                 .foregroundStyle(Palette.inkSecondary)
             Text(value)
-                .font(.title.weight(.semibold))
+                .font(.display(.title))
                 .foregroundStyle(Palette.ink)
                 .monospacedDigit()
             Text(caption)

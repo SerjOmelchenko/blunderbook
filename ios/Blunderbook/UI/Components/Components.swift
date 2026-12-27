@@ -38,7 +38,7 @@ struct SectionHeading: View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.title3.weight(.semibold))
+                    .font(.display(.title3))
                     .foregroundStyle(Palette.ink)
                 if let subtitle {
                     Text(subtitle)
@@ -176,9 +176,8 @@ struct StatTile: View {
                     AccuracyRing(value: ring, style: .figure)
                 }
                 Text(value)
-                    .font(.title.weight(.semibold))
+                    .font(.display(.title))
                     .foregroundStyle(tone)
-                    .monospacedDigit()
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
             }
@@ -306,7 +305,7 @@ struct EmptyState: View {
                 .foregroundStyle(Palette.inkTertiary)
                 .padding(.bottom, 4)
             Text(title)
-                .font(.title3.weight(.semibold))
+                .font(.display(.title3))
                 .foregroundStyle(Palette.ink)
                 .multilineTextAlignment(.center)
             Text(message)
@@ -373,7 +372,7 @@ struct Hairline: View {
 
     var body: some View {
         Rectangle()
-            .fill(Color.white.opacity(0.12))
+            .fill(Palette.ink.opacity(0.13))
             .frame(height: 1 / max(1, displayScale))
     }
 }
@@ -459,7 +458,7 @@ struct ProvenanceHeader: View {
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(tone)
             Text(title)
-                .font(.title2.weight(.bold))
+                .font(.display(.title2))
                 .foregroundStyle(Palette.ink)
             if let message {
                 Text(message)

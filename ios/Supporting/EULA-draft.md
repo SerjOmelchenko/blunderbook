@@ -43,9 +43,8 @@ This application includes Stockfish (<https://stockfishchess.org>), copyright ©
 Stockfish developers, also licensed under GPLv3. Stockfish's sources are included, unmodified, in
 the published corresponding source.
 
-The chess pieces are the cburnett set by Colin M.L. Burnett, licensed under the GNU General Public
-License version 2 or later and used here under version 3. They are included, unmodified, in the
-published corresponding source.
+The chess pieces are Blunderbook's own set, drawn for this application and licensed with it under
+GPLv3. They are included in the published corresponding source.
 
 ### No warranty
 

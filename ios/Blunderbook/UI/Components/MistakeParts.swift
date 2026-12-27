@@ -157,7 +157,7 @@ struct AllClearPanel: View {
                 MistakeRings(solved: 1, firstTry: 1, dueCleared: 1, isClear: true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
-                        .font(.title3.weight(.semibold))
+                        .font(.display(.title3))
                         .foregroundStyle(Palette.ink)
                     Text(message)
                         .font(.footnote)
@@ -208,14 +208,14 @@ struct LeakPanel: View {
                     Text("Biggest leak").eyebrowStyle()
                     HStack(alignment: .firstTextBaseline) {
                         Text(leak.category.title)
-                            .font(.title2.weight(.semibold))
+                            .font(.display(.title2))
                             .foregroundStyle(Palette.ink)
                             .contentTransition(.opacity)
                             .id(leak.category.id)
                             .transition(.opacity.combined(with: .offset(y: 4)))
                         Spacer(minLength: 8)
                         Text(Format.percent(leak.share * 100))
-                            .font(.title2.weight(.semibold))
+                            .font(.display(.title2))
                             .monospacedDigit()
                             .foregroundStyle(Palette.brand)
                             .contentTransition(.numericText(value: leak.share))
@@ -413,12 +413,12 @@ struct ClockPanel: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 4) {
                     Image(systemName: trait.symbol).font(.system(size: 10, weight: .bold))
-                    Text(trait.title).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(trait.title).lineLimit(1).minimumScaleFactor(0.65)
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(isSelected ? Palette.brand : Palette.inkSecondary)
                 Text(count.formatted())
-                    .font(.title3.weight(.semibold))
+                    .font(.display(.title3))
                     .monospacedDigit()
                     .foregroundStyle(count > 0 ? Palette.ink : Palette.inkTertiary)
                     .contentTransition(.numericText(value: Double(count)))
@@ -646,15 +646,22 @@ struct MistakeCard: View {
         HStack(alignment: .top, spacing: 12) {
             board
             VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
-                    Text("\(occurrence.moveNumberLabel) \(occurrence.san)")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
-                    if let severity = occurrence.severity {
-                        Badge(text: severity.label, tone: severity.color)
+                // A narrow card gives the severity its own line, so a long move never breaks.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        move
+                        severityBadge
+                        Spacer(minLength: 0)
+                        stateChip
                     }
-                    Spacer(minLength: 0)
-                    if showsState { StateChip(state: occurrence.state()) }
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 6) {
+                            move
+                            Spacer(minLength: 0)
+                            stateChip
+                        }
+                        severityBadge
+                    }
                 }
                 if !occurrence.kinds.isEmpty {
                     MistakeKindLabels(kinds: occurrence.kinds)
@@ -699,6 +706,25 @@ struct MistakeCard: View {
         .accessibilityElement(children: .combine)
         .accessibilityValue(occurrence.isSolved ? "Solved" : "Not solved")
         .accessibilityHint("Opens the position to find a better move")
+    }
+
+    private var move: some View {
+        Text("\(occurrence.moveNumberLabel) \(occurrence.san)")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Palette.ink)
+            .lineLimit(1)
+    }
+
+    @ViewBuilder
+    private var severityBadge: some View {
+        if let severity = occurrence.severity {
+            Badge(text: severity.label, tone: severity.color)
+        }
+    }
+
+    @ViewBuilder
+    private var stateChip: some View {
+        if showsState { StateChip(state: occurrence.state()) }
     }
 
     private var board: some View {

@@ -647,16 +647,16 @@ struct HowAnalysisWorksScreen: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 section("Stockfish, as it answers",
-                        "Every position of a game is searched once by Stockfish 19, at \(AnalysisPolicy.nodesPerPosition.formatted()) nodes, and its evaluation and line are saved exactly as it gives them. Nothing is relabelled or second-guessed.")
+                        "Every position of a game is searched once by Stockfish 19, at \(model.coordinator.effectiveReviewDepth.nodesPerPosition.formatted()) nodes, and its evaluation and line are saved exactly as it gives them. Nothing is relabelled or second-guessed.")
 
                 section("The evaluation bar",
                         "The bar shows White's share for an evaluation: 100 / (1 + e^(\u{2212}0.00368208 \u{00D7} cp)), full for a forced mate. Each move shows how far it moved the bar towards the side that played it, or away from it.")
 
-                section("A deeper look on demand",
-                        "Open any position and Stockfish searches it again live, deeper, and shows its three best lines.")
+                section("A live look at any position",
+                        "In an analysed game or in Explore, Stockfish searches the position on the board live and shows its three best lines.")
 
-                section("In depth, for every game",
-                        "Open a game and it is analysed in depth, with every move scored. Stockfish searches every position at \(model.coordinator.effectiveReviewDepth.nodesPerPosition.formatted()) nodes (\(model.coordinator.effectiveReviewDepth.title), set in Settings under Review depth), and each move is scored from the positions before and after it. A move's loss is how many points of the bar it gave away, never less than zero.")
+                section("In depth, for any game",
+                        "Tap a game's rings and it is analysed in depth, with every move scored. Stockfish searches every position at \(model.coordinator.effectiveReviewDepth.nodesPerPosition.formatted()) nodes (\(model.coordinator.effectiveReviewDepth.title), set in Settings under Review depth), and each move is scored from the positions before and after it. A move's loss is how many points of the bar it gave away, never less than zero.")
 
                 thresholds
 
@@ -670,7 +670,7 @@ struct HowAnalysisWorksScreen: View {
                         "A pattern is only attached when a line on the board demonstrates it. If a line does not resolve inside 12 plies, or compensation is unclear, the app says the evaluation dropped and shows the line — it does not invent a cause.")
 
                 section("What the free plan covers",
-                        "Any game you open is analysed in depth, free, as often as you like, at up to \(ReviewDepth.deepestFree.title) depth, for \(FreePlan.playersDescription). Premium adds the Mistakes tab, the \(ReviewDepth.deep.title) and \(ReviewDepth.deepest.title) review depths, and any number of players. Every review you run is kept for good, on either plan.")
+                        "Any game you choose is analysed in depth, free, as often as you like, at up to \(ReviewDepth.deepestFree.title) depth, for \(FreePlan.playersDescription). Premium adds the Mistakes tab, the \(ReviewDepth.deep.title) and \(ReviewDepth.deepest.title) review depths, and any number of players. Every review you run is kept for good, on either plan.")
 
                 section("What it cannot tell you",
                         "Nothing here infers intent, nerves, disconnection or cheating. A recorded result is never substituted for an evaluation: a win on time is not checkmate.")
@@ -689,6 +689,7 @@ struct HowAnalysisWorksScreen: View {
             }
             .padding(Layout.gutter)
             .padding(.bottom, 24)
+            .readableColumn(Layout.readableColumn)
         }
         .screenBackground()
         .navigationTitle("How analysis works")
@@ -802,24 +803,41 @@ struct AboutScreen: View {
                 Panel {
                     VStack(alignment: .leading, spacing: 8) {
                         SectionHeading(title: "Board artwork")
-                        Text("The pieces are the cburnett set, drawn for Wikipedia and used by Lichess. GPLv2 or later, which this app uses under version 3.")
+                        Text("The pieces are Blunderbook's own set, drawn for this app. The board itself is drawn by the app too.")
                             .font(.footnote)
                             .foregroundStyle(Palette.inkSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                         VStack(spacing: 0) {
-                            attributionRow("Set", "cburnett")
+                            attributionRow("Set", "Blunderbook")
                             Hairline()
-                            attributionRow("Artist", "Colin M.L. Burnett")
-                            Hairline()
-                            attributionRow("Licence", "GPLv2 or later")
-                            Hairline()
-                            attributionRow("Modified", "No")
+                            attributionRow("Licence", "GPLv3 or later")
                         }
-                        Text("The twelve SVGs are included unmodified in this app's corresponding source. The board itself is drawn by the app.")
+                        Text("The twelve drawings and the script that writes them are part of this app's corresponding source.")
                             .font(.caption)
                             .foregroundStyle(Palette.inkTertiary)
                             .fixedSize(horizontal: false, vertical: true)
-                        Link("Piece set source", destination: URL(string: "https://github.com/lichess-org/lila/tree/master/public/piece/cburnett")!)
+                    }
+                }
+
+                Panel {
+                    VStack(alignment: .leading, spacing: 8) {
+                        SectionHeading(title: "Typeface")
+                        Text("Titles are set in Fraunces, under the SIL Open Font License 1.1.")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        VStack(spacing: 0) {
+                            attributionRow("Face", "Fraunces SemiBold")
+                            Hairline()
+                            attributionRow("Licence", "OFL 1.1")
+                            Hairline()
+                            attributionRow("Modified", "Two fixed cuts of the variable font")
+                        }
+                        Text("Copyright © 2018 The Fraunces Project Authors.")
+                            .font(.caption)
+                            .foregroundStyle(Palette.inkTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Link("Fraunces project", destination: URL(string: "https://github.com/undercasetype/Fraunces")!)
                             .font(.footnote.weight(.semibold))
                     }
                 }
@@ -861,6 +879,7 @@ struct AboutScreen: View {
             }
             .padding(Layout.gutter)
             .padding(.bottom, 24)
+            .readableColumn(Layout.readableColumn)
         }
         .screenBackground()
         .navigationTitle("About")

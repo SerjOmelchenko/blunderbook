@@ -392,6 +392,8 @@ struct EvaluationGraph: View {
     let points: [(ply: Int, win: Double)]
     /// The game's length in moves: the graph's width.
     let plyCount: Int
+    /// The line's height; flatter on a short screen.
+    var lineHeight = EvaluationGraph.standardLineHeight
     var markers: [GraphMarker] = []
     /// The first position of each phase reached, in order.
     var phases: [(phase: GamePhase, ply: Int)] = []
@@ -405,11 +407,11 @@ struct EvaluationGraph: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var reveal: CGFloat = 0
 
-    static let lineHeight: CGFloat = 34
+    static let standardLineHeight: CGFloat = 34
     static let tickHeight: CGFloat = 12
 
     var hasTicks: Bool { !ticks.isEmpty }
-    var height: CGFloat { Self.lineHeight + (hasTicks ? Self.tickHeight + 3 : 0) }
+    var height: CGFloat { lineHeight + (hasTicks ? Self.tickHeight + 3 : 0) }
 
     private var lastPly: Int { max(1, plyCount) }
 
@@ -417,7 +419,7 @@ struct EvaluationGraph: View {
         GeometryReader { proxy in
             let width = proxy.size.width
             let x: (Int) -> CGFloat = { CGFloat($0) / CGFloat(lastPly) * width }
-            let y: (Double) -> CGFloat = { 2 + (1 - CGFloat($0) / 100) * (Self.lineHeight - 4) }
+            let y: (Double) -> CGFloat = { 2 + (1 - CGFloat($0) / 100) * (lineHeight - 4) }
             let curve = points.map { CGPoint(x: x($0.ply), y: y($0.win)) }
             let wins = Dictionary(points.map { ($0.ply, $0.win) }, uniquingKeysWith: { first, _ in first })
             ZStack(alignment: .topLeading) {
@@ -440,7 +442,7 @@ struct EvaluationGraph: View {
                 if hasTicks { tickRow(width: width, x: x) }
                 Capsule()
                     .fill(Palette.brand)
-                    .frame(width: 2, height: Self.lineHeight + 2)
+                    .frame(width: 2, height: lineHeight + 2)
                     .offset(x: x(min(selectedPly, lastPly)) - 1, y: -1)
                     .animation(.smooth(duration: 0.3), value: selectedPly)
             }
@@ -463,7 +465,7 @@ struct EvaluationGraph: View {
                 let end = index + 1 < phases.count ? x(phases[index + 1].ply) : width
                 Rectangle()
                     .fill(Color.white.opacity(index % 2 == 1 ? 0.045 : 0.018))
-                    .frame(width: max(0, end - start), height: Self.lineHeight)
+                    .frame(width: max(0, end - start), height: lineHeight)
                     .overlay(alignment: .leading) {
                         if index > 0 {
                             Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1)
@@ -485,7 +487,7 @@ struct EvaluationGraph: View {
     }
 
     private func tickRow(width: CGFloat, x: @escaping (Int) -> CGFloat) -> some View {
-        let top = Self.lineHeight + 3
+        let top = lineHeight + 3
         return ZStack(alignment: .topLeading) {
             if let lowTimeFrom {
                 RoundedRectangle(cornerRadius: 2)

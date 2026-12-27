@@ -1,7 +1,7 @@
 # Blunderbook
 
-**Find the move that lost the game.** Blunderbook is an iPhone app that downloads every game a
-player has played on Chess.com or Lichess and analyses them on the phone itself with
+**Find the move that lost the game.** Blunderbook is an iPhone and iPad app that downloads every game a
+player has played on Chess.com or Lichess and analyses the ones they choose on the phone itself with
 [Stockfish 19](https://stockfishchess.org). It shows where each game turned, why, and what the
 engine would have played instead. No account, no server doing the thinking.
 
@@ -18,12 +18,16 @@ engine would have played instead. No account, no server doing the thinking.
   Each account is tracked on its own.
 - **Stockfish on the device.** Every position is searched by Stockfish 19 running in the app,
   and its evaluations are kept exactly as given.
-- **One game, in depth.** Open a game and every move is scored by how far it moved the evaluation
-  bar, with turning points, Stockfish's three best lines for any position, and accuracy.
+- **One game, in depth.** Tap a game's rings and every move is scored by how far it moved the
+  evaluation bar, with turning points, Stockfish's three best lines for any position, and accuracy.
 - **Three accuracy rings:** this game, the last 30 days and the last 12 months, measured the same
   way for both sites.
 - **Mistakes, drilled.** Errors from your reviews in one list, the pattern costing you most, and
   each position handed back to you to find the better move (Premium).
+- **On the Home Screen.** Widgets for the rings, the latest game and the mistakes waiting, and
+  two Shortcuts actions: analyse the latest game, review recent mistakes.
+- **iPhone, iPad and the iPhone Duo.** Every screen is arranged for the space it has: the board
+  beside the review on a screen held on its side, lists as grids on a large one.
 
 ## Build
 
@@ -57,8 +61,8 @@ app, the app is the reference.
 ## Licence
 
 Blunderbook links Stockfish, so the whole app is free software under the
-[GNU General Public License v3.0](LICENSE) or later. The chess pieces are Colin M.L. Burnett's
-cburnett set (GPLv2 or later) and opening names come from Lichess's chess-openings data (public
+[GNU General Public License v3.0](LICENSE) or later. The chess pieces are Blunderbook's own
+set, under the same licence, and opening names come from Lichess's chess-openings data (public
 domain); [`ios/NOTICE.md`](ios/NOTICE.md) has the details. Each App Store release is tagged in this
 repository, so the corresponding source of any build can be found.
 

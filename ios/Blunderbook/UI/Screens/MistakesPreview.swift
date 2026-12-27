@@ -147,6 +147,9 @@ struct MistakesPreviewSheet: View {
             }
             PlanTermsNote()
         }
+        // On a wide sheet the buttons keep a button's width, centred.
+        .frame(maxWidth: 520)
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, Layout.gutter)
         .padding(.top, 10)
         .padding(.bottom, 6)

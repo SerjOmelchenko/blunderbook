@@ -76,16 +76,12 @@ enum DevelopmentSeed {
     /// its rings in Games spin, then (left untouched) fly you through them into the game.
     nonisolated static var queuedGame: String? { argument("-queue-game") }
 
-    /// `-reset-tips`: every first-run tip shows again, to check them without reinstalling.
+    /// `-reset-tips`: the first-run guidance in Games shows again, to check it without reinstalling.
     nonisolated static var resetsTips: Bool { ProcessInfo.processInfo.arguments.contains("-reset-tips") }
 
-    /// `-tip games_first_analysed:2`: only that tip shows, opened at that step, to inspect it
-    /// without tapping. With `-queue-game`, `-tip analysis_note` opens the note as the game queues.
-    nonisolated static var tipPreview: (moment: String, step: Int)? {
-        guard let value = argument("-tip") else { return nil }
-        let parts = value.split(separator: ":")
-        return (String(parts[0]), parts.count > 1 ? Int(parts[1]) ?? 0 : 0)
-    }
+    /// `-open-link blunderbook://mistakes`: launches with that link waiting, as a widget or a
+    /// shortcut tapped while the app was not running, to check where it lands without tapping one.
+    nonisolated static var startupLink: URL? { argument("-open-link").flatMap(URL.init(string:)) }
 
     /// `-reset-trial-offer`: the free-trial offer after an analysed game can show again.
     nonisolated static var resetsTrialOffer: Bool { ProcessInfo.processInfo.arguments.contains("-reset-trial-offer") }

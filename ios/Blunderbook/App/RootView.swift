@@ -104,12 +104,10 @@ struct RootView: View {
             }
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { rootFrame = $0 }
-        .overlay { FirstRunTipsOverlay() }
-        .task(id: tipsWatchKey) { await watchForTips() }
         .task(id: dueTrialOffer?.id) { await presentTrialOfferWhenClear() }
-        // A Games tip only makes sense over the Games list: if the list goes, so does the tip.
-        .onChange(of: isGamesListInView) { _, inView in
-            if !inView { model.tips.withdrawGamesMoment() }
+        // The first analysis is over: the row's line about where it runs has been on screen.
+        .onChange(of: model.isAnalysingAGame) { was, now in
+            if was, !now { model.tips.markSeen(.analysisNote) }
         }
         .overlay {
             if let reveal = model.reveal {
@@ -125,13 +123,28 @@ struct RootView: View {
         }
         .background(TouchActivityMonitor { model.lastTouchAt = Date() })
         .task { applyDevelopmentRoute() }
-        .sheet(isPresented: $showsPlayers) { PlayersSheet().hostsPaywall().tracksScreen("Players") }
-        .sheet(isPresented: $showsSettings) { SettingsSheet().hostsPaywall().tracksScreen("Settings") }
-        .sheet(isPresented: $showsFilters) {
-            FiltersSheet(showsDates: model.selectedTab != .games).tracksScreen("Filters")
+        // Widgets, shortcuts and links: each lands on a screen the app already has.
+        .onOpenURL { url in
+            if let link = WidgetLink(url: url) { model.pendingLink = link }
         }
-        .sheet(isPresented: $showsMistakesPreview) { MistakesPreviewSheet().hostsPaywall().tracksScreen("Mistakes preview") }
-        .sheet(item: $trialOffer) { offer in TrialOfferSheet(offer: offer).tracksScreen("Trial offer") }
+        .onChange(of: model.pendingLink, initial: true) { _, link in
+            if let link { open(link) }
+        }
+        // The widgets' summary follows the data, a moment after it settles.
+        .task(id: widgetSummaryKey) {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            WidgetSummaryWriter.refresh(from: model)
+        }
+        .sheet(isPresented: $showsPlayers) { PlayersSheet().hostsPaywall().tracksScreen("Players").measuresScreenSpace() }
+        .sheet(isPresented: $showsSettings) { SettingsSheet().hostsPaywall().tracksScreen("Settings").measuresScreenSpace() }
+        .sheet(isPresented: $showsFilters) {
+            FiltersSheet(showsDates: model.selectedTab != .games).tracksScreen("Filters").measuresScreenSpace()
+        }
+        .sheet(isPresented: $showsMistakesPreview) {
+            MistakesPreviewSheet().hostsPaywall().tracksScreen("Mistakes preview").measuresScreenSpace().pageSizedSheet()
+        }
+        .sheet(item: $trialOffer) { offer in TrialOfferSheet(offer: offer).tracksScreen("Trial offer").measuresScreenSpace() }
         .sheet(item: $debugScreen) { screen in debugView(screen) }
         .hostsPaywall(isPresented: $showsPaywall)
         .environment(\.showFilters, ShowFiltersAction { showsFilters = true })
@@ -174,6 +187,67 @@ struct RootView: View {
         tab == .mistakes && model.isMistakesLocked ? "lock.trianglebadge.exclamationmark" : tab.symbol
     }
 
+    // MARK: Widgets and shortcuts
+
+    private var widgetSummaryKey: String {
+        "\(model.dataVersion)|\(model.coordinator.counts.completed)|\(model.selectedPlayer?.id.uuidString ?? "")|"
+            + "\(model.filters)|\(model.isMistakesLocked)|\(model.entitlement.state == .unknown)|\(model.trackedPlayers.count)"
+    }
+
+    /// Opens what a widget, a shortcut or a link asked for, for the player it names. Before the
+    /// first player is in there is nothing to open: the welcome stays.
+    private func open(_ link: WidgetLink) {
+        model.pendingLink = nil
+        guard !model.trackedPlayers.isEmpty, !model.isOnboarding else { return }
+        let playerID: String?
+        switch link {
+        case .games(let id), .analyseLatest(let id), .mistakes(let id): playerID = id
+        }
+        if let playerID, let player = model.trackedPlayers.first(where: { $0.id.uuidString == playerID }),
+           player.id != model.selectedPlayer?.id {
+            model.selectPlayer(player)
+        }
+        showsPlayers = false
+        showsSettings = false
+        showsFilters = false
+        showsPaywall = false
+        trialOffer = nil
+        switch link {
+        case .games:
+            showsMistakesPreview = false
+            model.selectedTab = .games
+            paths[.games] = []
+        case .analyseLatest:
+            // The same flow as tapping the game's rings in Games: its rings spin there, and the
+            // game opens when the analysis lands. One game at a time: while another is being
+            // analysed, Games shows that one running.
+            showsMistakesPreview = false
+            model.selectedTab = .games
+            paths[.games] = []
+            guard let player = model.selectedPlayer,
+                  let latest = WidgetSummaryWriter.latestGame(of: player, in: model) else { return }
+            if latest.hasDeepReview {
+                paths[.games] = [.game(gameKey: latest.game.gameKey, ply: nil)]
+            } else if model.canAnalyse, !model.isAnalysingAGame {
+                model.analyseThenOpen(gameKey: latest.game.gameKey)
+            }
+        case .mistakes:
+            // Locked, Mistakes opens its preview, as the tab does.
+            if model.isMistakesLocked {
+                showsMistakesPreview = true
+                return
+            }
+            showsMistakesPreview = false
+            model.mistakesGameKey = nil
+            model.selectedTab = .mistakes
+            if let player = model.selectedPlayer, let next = WidgetSummaryWriter.nextMistake(of: player, in: model) {
+                paths[.mistakes] = [.mistakeDrill(next)]
+            } else {
+                paths[.mistakes] = []
+            }
+        }
+    }
+
     private var hasQueuedWork: Bool {
         model.coordinator.counts.pending + model.coordinator.counts.running > 0
     }
@@ -198,38 +272,12 @@ struct RootView: View {
         }
     }
 
-    // MARK: First-run tips
+    // MARK: Free-trial offer
 
     private var isPresentingSheet: Bool {
         showsPlayers || showsSettings || showsFilters || showsMistakesPreview || showsPaywall || trialOffer != nil
             || debugScreen != nil
     }
-
-    /// Games is the tab on screen, showing its list with nothing over it.
-    private var isGamesListInView: Bool {
-        model.selectedTab == .games && (paths[.games]?.isEmpty ?? true) && !isPresentingSheet && model.reveal == nil
-    }
-
-    private var tipsWatchKey: String {
-        "\(isGamesListInView)|\(model.tips.showing?.rawValue ?? "")"
-    }
-
-    /// Starts a Games tip once its row sits in full view and nothing else is going on: no
-    /// sheet, no flight into a game, and no finger on the screen for a moment.
-    private func watchForTips() async {
-        guard isGamesListInView, model.tips.showing == nil, model.tips.isWatchingGames else { return }
-        while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(0.5))
-            guard isGamesListInView,
-                  Date().timeIntervalSince(model.lastTouchAt) >= 0.8,
-                  UIApplication.shared.applicationState == .active,
-                  !AppModel.isPresentingSheet,
-                  let area = visibleListArea else { continue }
-            if model.tips.startIfReady(in: area, greyRingsTappable: model.canAnalyse && !model.isAnalysingAGame) { return }
-        }
-    }
-
-    // MARK: Free-trial offer
 
     /// Coming back from a game to a tab's first screen may make the free-trial offer due
     /// (`AppModel.trialOffer(afterLeaving:)` decides).
@@ -246,39 +294,23 @@ struct RootView: View {
         }
     }
 
-    /// Brings the due offer up once nothing else is going on: no game, sheet, flight or tip on
-    /// screen, and no finger on it for a moment. On Games, the tip on the analysed row goes
-    /// first, so it gets a few seconds to start. Apple is asked about the trial last; without
+    /// Brings the due offer up once nothing else is going on: no game, sheet or flight on
+    /// screen, and no finger on it for a moment. Apple is asked about the trial last; without
     /// it the offer is dropped until the next game.
     private func presentTrialOfferWhenClear() async {
-        var clearSince: Date?
         while !Task.isCancelled, let offer = dueTrialOffer {
             try? await Task.sleep(for: .seconds(0.5))
             let isClear = (paths[model.selectedTab]?.isEmpty ?? true) && !isPresentingSheet
-                && !AppModel.isPresentingSheet && model.reveal == nil && model.tips.showing == nil
+                && !AppModel.isPresentingSheet && model.reveal == nil
                 && Date().timeIntervalSince(model.lastTouchAt) >= 0.8
                 && UIApplication.shared.applicationState == .active
-            guard isClear else { clearSince = nil; continue }
-            let since = clearSince ?? Date()
-            clearSince = since
-            if model.selectedTab == .games, !model.tips.hasSeen(.gamesFirstAnalysed),
-               Date().timeIntervalSince(since) < 3 { continue }
+            guard isClear else { continue }
             guard await model.trialIsOnOffer() else { dueTrialOffer = nil; return }
             model.markTrialOfferShown()
             trialOffer = offer
             dueTrialOffer = nil
             return
         }
-    }
-
-    /// The part of the screen between the navigation bar and the tab bar (and the analysis bar
-    /// above it), in global coordinates.
-    private var visibleListArea: CGRect? {
-        guard let window = AppModel.keyWindow else { return nil }
-        let insets = window.safeAreaInsets
-        let top = insets.top + 52
-        let bottom = insets.bottom + 60 + (isAnalysisBarShowing ? 60 : 0)
-        return CGRect(x: 0, y: top, width: window.bounds.width, height: window.bounds.height - top - bottom)
     }
 
     /// The bottom bar shows while a game waits or is analysed, except over a game.
@@ -333,9 +365,6 @@ struct RootView: View {
             Task {
                 try? await Task.sleep(for: .seconds(3))
                 model.analyseThenOpen(gameKey: key)
-                if DevelopmentSeed.tipPreview?.moment == FirstRunTips.Moment.analysisNote.rawValue {
-                    model.tips.showAnalysisNoteIfFirst()
-                }
             }
         }
         if DevelopmentSeed.opensFirstMistake, let player = model.selectedPlayer,
@@ -358,6 +387,7 @@ struct RootView: View {
     /// Screens that normally sit several taps deep, opened directly for inspection.
     enum DebugScreen: String, Identifiable {
         case addPlayer = "add-player", importing, subscription, backup, storage, relink, licence
+        case welcome, firstImport = "first-import", widgets
         case reviewDepth = "review-depth"
         var id: String { rawValue }
     }
@@ -369,6 +399,17 @@ struct RootView: View {
         case .importing:
             if let player = model.selectedPlayer {
                 NavigationStack { ScrollView { ImportingHistoryView(player: player) {}.padding(Layout.gutter) }.screenBackground() }
+            }
+        case .welcome: WelcomeScreen()
+        case .widgets:
+            #if DEBUG
+            WidgetGallery()
+            #endif
+        case .firstImport:
+            if let player = model.selectedPlayer {
+                NavigationStack {
+                    ScrollView { ImportingHistoryView(player: player, isFirstRun: true) {}.padding(Layout.gutter) }.screenBackground()
+                }
             }
         case .subscription: NavigationStack { SubscriptionScreen() }
         case .backup: NavigationStack { BackupScreen() }

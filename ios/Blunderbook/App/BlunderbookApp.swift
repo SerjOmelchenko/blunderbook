@@ -17,12 +17,23 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         MainActor.assumeIsolated {
+            Typeface.applyToNavigationBars()
+            AppModel.current = model
+            #if DEBUG
+            // As a widget tapped while the app was not running: the link is there before any view.
+            if let url = DevelopmentSeed.startupLink { model.pendingLink = WidgetLink(url: url) }
+            #endif
             let background = BackgroundAnalysisController.shared
             background.attach(model: model)
             // Launch handlers must be registered before this method returns.
             background.registerLaunchHandlers()
         }
         return true
+    }
+
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        MainActor.assumeIsolated { Orientations.supported(for: window) }
     }
 }
 
@@ -34,6 +45,8 @@ struct BlunderbookApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .measuresScreenSpace()
+                .debugCanvas()
                 .environment(appDelegate.model)
                 .tint(Palette.brand)
                 // Night Board is a dark design; it is not offered in light.

@@ -157,7 +157,7 @@ struct RowHintLine: View {
 // MARK: - While the first games download
 
 /// What the first-run download screen teaches while the games arrive, one idea at a time: the
-/// rings, tapping them, the row, and where the analysis runs. It turns its own pages, and a
+/// rings, tapping them, mistakes by the clock, and where the analysis runs. It turns its own pages, and a
 /// tap or a swipe turns them too.
 struct FirstRunLessons: View {
     private struct Lesson {
@@ -166,7 +166,7 @@ struct FirstRunLessons: View {
         let art: Art
     }
 
-    private enum Art { case rings, analyse, row, device }
+    private enum Art { case rings, analyse, clock, device }
 
     private static let lessons = [
         Lesson(title: "Three rings for every game",
@@ -175,9 +175,9 @@ struct FirstRunLessons: View {
         Lesson(title: "Tap the rings to analyse",
                text: "Grey rings mean a game has no analysis yet. Tap them: the game is analysed right there, and opens when it is done.",
                art: .analyse),
-        Lesson(title: "Tap the row to open a game",
-               text: "Play through any game move by move, analysed or not.",
-               art: .row),
+        Lesson(title: "Mistakes, by the clock",
+               text: "With Premium, see which moves you rushed and which position you keep missing. Then solve them, some in ten seconds.",
+               art: .clock),
         Lesson(title: "Analysed on your \(DeviceName.current)",
                text: "A little slower than the chess sites, but private, and it works offline for games already loaded. Your \(DeviceName.current) may feel warm.",
                art: .device),
@@ -261,8 +261,8 @@ struct FirstRunLessons: View {
             AccuracyRings(phase: .values(game: 86, days30: 78, months12: 71, solved: false), diameter: 56)
         case .analyse:
             AccuracyRings(phase: demo, diameter: 56)
-        case .row:
-            Image(systemName: "hand.tap")
+        case .clock:
+            Image(systemName: "stopwatch")
                 .font(.system(size: 34, weight: .light))
                 .foregroundStyle(Palette.brand)
         case .device:

@@ -63,11 +63,11 @@ struct WelcomeScreen: View {
             VStack(alignment: .leading, spacing: 12) {
                 BrandMark(diameter: space.isCompact ? 88 : 120)
                     .padding(.bottom, 6)
-                Text("Find the moves\nthat matter.")
+                Text("See how your\nmistakes happen.")
                     .font(.display(.largeTitle))
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Follow any public Chess.com or Lichess player. Choose a game and Stockfish analyses it on this device, move by move.")
+                Text("Too fast, short of time, or the same position again. Follow any Chess.com or Lichess player and analyse the games you choose, on this device.")
                     .font(.body)
                     .foregroundStyle(Palette.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)

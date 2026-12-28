@@ -176,6 +176,8 @@ final class MistakeDrillModel {
 
     var offersSpeedDrill: Bool { occurrence.isAgainstTheClock }
 
+    nonisolated static func speedDrillTitle(isOn: Bool) -> String { isOn ? "10 seconds: on" : "Try it in 10 seconds" }
+
     func setSpeedDrill(_ on: Bool) {
         speedDrill = on
         if on, phase == .thinking || isWrong { startClock() } else if !on { deadline = nil }
@@ -461,18 +463,6 @@ struct MistakeDrillScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if !isShowingResult, drill.offersSpeedDrill {
-                    Button {
-                        speedDrill.toggle()
-                        drill.setSpeedDrill(speedDrill)
-                    } label: {
-                        Image(systemName: speedDrill ? "stopwatch.fill" : "stopwatch")
-                            .contentTransition(.symbolEffect(.replace))
-                    }
-                    .tint(speedDrill ? Palette.brand : nil)
-                    .accessibilityLabel(speedDrill ? "Speed drill on" : "Speed drill off")
-                    .accessibilityHint("Ten seconds for a mistake made against the clock")
-                }
                 if !isShowingResult, drill.isAvailable {
                     NavigationLink(value: Route.explore(exploreStart)) {
                         Image(systemName: "arrow.triangle.branch")
@@ -694,6 +684,7 @@ struct MistakeDrillScreen: View {
     private var feedback: some View {
         VStack(alignment: .leading, spacing: 8) {
             status
+            if drill.offersSpeedDrill, !drill.isFinished { speedButton }
             if drill.isFinished {
                 ComparePanel(occurrence: occurrence, bestSAN: drill.bestMoveSAN, shown: drill.shownLine) { drill.play($0) }
                     .transition(.opacity.combined(with: .offset(y: 8)))
@@ -712,6 +703,27 @@ struct MistakeDrillScreen: View {
             Spacer(minLength: 0)
         }
         .frame(height: 118, alignment: .topLeading)
+    }
+
+    /// Ten seconds for a mistake made against the clock; the choice is kept for the next one.
+    private var speedButton: some View {
+        Button {
+            speedDrill.toggle()
+            drill.setSpeedDrill(speedDrill)
+        } label: {
+            Label(MistakeDrillModel.speedDrillTitle(isOn: speedDrill), systemImage: speedDrill ? "stopwatch.fill" : "stopwatch")
+                .font(.subheadline.weight(.semibold))
+                .contentTransition(.symbolEffect(.replace))
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 14)
+                .frame(height: Layout.minimumTarget)
+                .background(Capsule().fill(Palette.brand.opacity(speedDrill ? 0.28 : 0.14)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Palette.brand)
+        .accessibilityHint("Ten seconds for a mistake made against the clock")
     }
 
     private var status: some View {

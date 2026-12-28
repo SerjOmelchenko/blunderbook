@@ -190,6 +190,27 @@ final class MistakeBookTests: XCTestCase {
         XCTAssertEqual(MistakeBook.errors(ofGame: "c", in: every).first?.repeats, [])
     }
 
+    /// The sample page shows what it promises: errors against the clock, a drill in ten seconds,
+    /// and one position missed in three games as one puzzle.
+    @MainActor
+    func testTheSamplePageShowsItsOwnFeatures() throws {
+        let book = MistakeBook(occurrences: SampleMistakes.occurrences(solved: SampleMistakes.initiallySolved))
+        XCTAssertEqual(book.all.count, 8)
+        XCTAssertEqual(book.puzzles.count, 6)
+        XCTAssertEqual(book.repeatedCount, 1)
+        let repeated = try XCTUnwrap(book.puzzles.first { !$0.repeats.isEmpty })
+        XCTAssertEqual(repeated.repeats.count, 2)
+        XCTAssertTrue(repeated.repeatsSameMove)
+        XCTAssertGreaterThan(book.count(.time(.rushed)), 0)
+        XCTAssertTrue(book.puzzles.contains { MistakeDrillModel(occurrence: $0).offersSpeedDrill })
+        XCTAssertEqual(book.all.map(\.endTime), book.all.map(\.endTime).sorted(by: >), "newest first")
+    }
+
+    func testTheSpeedDrillSaysWhatItDoes() {
+        XCTAssertEqual(MistakeDrillModel.speedDrillTitle(isOn: false), "Try it in 10 seconds")
+        XCTAssertEqual(MistakeDrillModel.speedDrillTitle(isOn: true), "10 seconds: on")
+    }
+
     func testAWeekCountsItsOwnErrorsHoweverManyAreListed() {
         let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
         let book = book([mistake("a", fen: fen, daysAgo: 0), mistake("b", fen: fen, daysAgo: 0),

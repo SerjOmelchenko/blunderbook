@@ -85,12 +85,12 @@ struct MistakesPreviewSheet: View {
     private var features: some View {
         Panel {
             VStack(alignment: .leading, spacing: 12) {
-                feature("list.bullet.rectangle", "Every error in one list",
-                        "From all your analysed games, newest first.")
-                feature("scope", "What went wrong",
-                        "Hanging piece, allowed fork, missed mate. Tap one to filter.")
-                feature("puzzlepiece", "Solve it as a puzzle",
-                        "Find a better move; the engine checks it. Hints if you need them.")
+                feature("stopwatch", "Against the clock",
+                        "Which mistakes you rushed, and which came when time was short.")
+                feature("bolt", "Ten-second drill",
+                        "Solve a rushed mistake again with ten seconds on the clock.")
+                feature("square.on.square", "The same position again",
+                        "Missed in several games, it becomes one puzzle.")
                 feature("arrow.triangle.2.circlepath", "Until it sticks",
                         "Solved ones come back after 3, 10 and 30 days.")
             }
@@ -171,7 +171,10 @@ struct MistakesPreviewSheet: View {
     }
 
     private func tick(_ solvedOne: MistakeOccurrence) {
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { _ = solved.insert(solvedOne.id) }
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
+            // One solve counts for every game with the position, as it does in the real list.
+            solved.formUnion([solvedOne.id] + solvedOne.repeats.map { "\($0.gameKey)#\($0.ply)" })
+        }
     }
 
     @ViewBuilder
@@ -216,6 +219,7 @@ enum SampleMistakes {
         var scoreAfter: EngineScore
     }
 
+    /// Newest first. The fork is there three times: the same position again, in one puzzle.
     static let samples: [Sample] = [
         Sample(gameKey: "sample-backrank", ply: 48, fen: "6k1/5ppp/8/8/8/8/1q3PPP/3R2K1 w - - 0 25",
                played: "h2h3", san: "h3", best: "d1d8", bestSAN: "Rd8#", score: .mate(1),
@@ -223,6 +227,12 @@ enum SampleMistakes {
                opponent: "tempo_tina", daysAgo: 1,
                explanation: "Rd8 was mate on the back rank.",
                spent: 3, remaining: 41, opening: "Queen's Gambit Declined", scoreAfter: .centipawns(-480)),
+        Sample(gameKey: "sample-friedliver", ply: 7, fen: "r1bqkb1r/pppp1ppp/2n2n2/4p1N1/2B1P3/8/PPPP1PPP/RNBQK2R b KQkq - 5 4",
+               played: "h7h6", san: "h6", best: "d7d5", bestSAN: "d5", score: .centipawns(30),
+               severity: .mistake, phase: .opening, kinds: [.pattern(.allowedFork)],
+               opponent: "endgame_ed", daysAgo: 1.5,
+               explanation: "Nxf7 forks the queen and the rook.",
+               spent: 48, remaining: 201, opening: "Italian Game Two Knights Defense", scoreAfter: .centipawns(-160)),
         Sample(gameKey: "sample-ng5", ply: 4, fen: "rnbqkbnr/ppp2ppp/3p4/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
                played: "f3g5", san: "Ng5", best: "d2d4", bestSAN: "d4", score: .centipawns(40),
                severity: .blunder, phase: .opening, kinds: [.pattern(.undefendedPiece)],
@@ -235,24 +245,30 @@ enum SampleMistakes {
                opponent: "rookie_rook", daysAgo: 3,
                explanation: "The knight on e5 was free to take.",
                spent: 6, remaining: 276, opening: "Petrov Defense", scoreAfter: .centipawns(-110)),
-        Sample(gameKey: "sample-friedliver", ply: 7, fen: "r1bqkb1r/pppp1ppp/2n2n2/4p1N1/2B1P3/8/PPPP1PPP/RNBQK2R b KQkq - 5 4",
-               played: "h7h6", san: "h6", best: "d7d5", bestSAN: "d5", score: .centipawns(30),
-               severity: .mistake, phase: .opening, kinds: [.pattern(.allowedFork)],
-               opponent: "endgame_ed", daysAgo: 5,
-               explanation: "Nxf7 forks the queen and the rook.",
-               spent: 48, remaining: 201, opening: "Italian Game Two Knights Defense", scoreAfter: .centipawns(-160)),
         Sample(gameKey: "sample-scholar", ply: 5, fen: "r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3",
                played: "g8f6", san: "Nf6", best: "d8e7", bestSAN: "Qe7", score: .centipawns(-20),
                severity: .blunder, phase: .opening, kinds: [.pattern(.allowedMate)],
                opponent: "pawnstorm_ana", daysAgo: 7,
                explanation: "Qxf7 is mate.",
                spent: 1, remaining: 292, opening: "Italian Game", scoreAfter: .mate(-1)),
+        Sample(gameKey: "sample-friedliver-2", ply: 7, fen: "r1bqkb1r/pppp1ppp/2n2n2/4p1N1/2B1P3/8/PPPP1PPP/RNBQK2R b KQkq - 5 4",
+               played: "h7h6", san: "h6", best: "d7d5", bestSAN: "d5", score: .centipawns(30),
+               severity: .mistake, phase: .opening, kinds: [.pattern(.allowedFork)],
+               opponent: "castle_kate", daysAgo: 8,
+               explanation: "Nxf7 forks the queen and the rook.",
+               spent: 6, remaining: 201, opening: "Italian Game Two Knights Defense", scoreAfter: .centipawns(-160)),
         Sample(gameKey: "sample-najdorf", ply: 8, fen: "rnbqkb1r/pp2pppp/3p1n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5",
                played: "f1d3", san: "Bd3", best: "b1c3", bestSAN: "Nc3", score: .centipawns(40),
                severity: .inaccuracy, phase: .opening, kinds: [.outcome(.evaluationLoss)],
                opponent: "tempo_tina", daysAgo: 9,
                explanation: "Nc3 defends e4 and develops a piece.",
                spent: 21, remaining: 240, opening: "Sicilian Defense Najdorf Variation", scoreAfter: .centipawns(-30)),
+        Sample(gameKey: "sample-friedliver-3", ply: 7, fen: "r1bqkb1r/pppp1ppp/2n2n2/4p1N1/2B1P3/8/PPPP1PPP/RNBQK2R b KQkq - 5 4",
+               played: "h7h6", san: "h6", best: "d7d5", bestSAN: "d5", score: .centipawns(30),
+               severity: .mistake, phase: .opening, kinds: [.pattern(.allowedFork)],
+               opponent: "rookie_rook", daysAgo: 10,
+               explanation: "Nxf7 forks the queen and the rook.",
+               spent: 11, remaining: 201, opening: "Italian Game Two Knights Defense", scoreAfter: .centipawns(-160)),
     ]
 
     /// One is already solved, to show what that looks like.

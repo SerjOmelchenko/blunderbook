@@ -240,7 +240,7 @@ final class ArchiveSyncService {
             outcome.eligibleKnown = try games.totalGameCount(playerID: player.id)
             outcome.windowCount = try games.publishFreeWindow(playerID: player.id, limit: Self.freeWindowLimit)
             // Older months are in, but without the newest one the latest games are not: not up to date.
-            if newestIsMissing { throw ProviderError.archiveUnavailable }
+            if newestIsMissing { throw ProviderError.newestGamesUnavailable }
             outcome.boundedScopeComplete = true
             outcome.status = .upToDate
         } catch {

@@ -422,7 +422,8 @@ struct ImportingHistoryView: View {
     /// Retry; leaving the screen ends only the wait, never the download.
     private func runImport() async {
         await model.refreshSelectedPlayer()
-        guard !Task.isCancelled, model.refreshError == nil else { return }
+        // Another player may have gone first: these games are then still to come.
+        guard !Task.isCancelled, model.refreshError == nil, !model.refreshQueue.includes(player.id) else { return }
         finishedCount = (try? model.games.totalGameCount(playerID: player.id)) ?? 0
         // The first run stays: the lessons may not have been read through yet.
         guard !isFirstRun else { return }

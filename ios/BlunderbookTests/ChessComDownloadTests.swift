@@ -136,7 +136,8 @@ final class ChessComDownloadTests: XCTestCase {
             for month in missing { FakeChessCom.answers[month] = 404 }
             let player = try follow()
             let outcome = await refresh(player)
-            XCTAssertEqual(outcome.error, .archiveUnavailable)
+            XCTAssertEqual(outcome.error, .newestGamesUnavailable)
+            XCTAssertEqual(outcome.newGames, 4 - missing.count, "so the message must not say nothing changed")
             XCTAssertNotEqual(outcome.status, .upToDate)
             XCTAssertFalse(outcome.boundedScopeComplete)
             XCTAssertEqual(try stored(player), FakeChessCom.months.filter { !missing.contains($0) })
@@ -277,6 +278,61 @@ final class ChessComDownloadTests: XCTestCase {
         await second.value
     }
 
+    /// Neither player is on screen, and both had their games before.
+    @MainActor
+    func testAFailedUpdateIsTriedAgainWhenTheAppComesBack() async throws {
+        let model = try model()
+        FakeChessCom.months = ["2025/01", "2025/02"]
+        let bob = TrackedPlayer(username: "bob", displayUsername: "Bob")
+        try model.players.save(bob)
+        for (name, status) in [("alice", PlayerSyncStatus.offline), ("carol", .rateLimited), ("dave", .failed), ("erin", .upToDate)] {
+            var player = TrackedPlayer(username: name, displayUsername: name)
+            player.status = status
+            player.lastSuccessfulRefresh = Date(timeIntervalSinceNow: -86_400)
+            try model.players.save(player)
+        }
+        model.selectedPlayerID = bob.id
+        model.reloadPlayers()
+        model.resumeDownloads()
+        try await waitUntil { model.refreshQueue.current == nil }
+        XCTAssertEqual(FakeChessCom.asked.first, "bob/2025/02")
+        XCTAssertEqual(Set(FakeChessCom.asked.map { $0.prefix(while: { $0 != "/" }) }), ["bob", "alice", "carol", "dave"])
+        XCTAssertEqual(FakeChessCom.mostAtOnce, 1, "one at a time")
+        XCTAssertEqual(Set(model.trackedPlayers.map(\.status)), [.upToDate])
+    }
+
+    @MainActor
+    func testARateLimitPauseOutlivesTheApp() async throws {
+        let first = try model()
+        FakeChessCom.months = ["2025/01", "2025/02"]
+        FakeChessCom.answers = ["2025/02": 429]
+        let bob = TrackedPlayer(username: "bob", displayUsername: "Bob")
+        var alice = TrackedPlayer(username: "alice", displayUsername: "Alice")
+        alice.status = .offline
+        alice.lastSuccessfulRefresh = Date()
+        for player in [bob, alice] { try first.players.save(player) }
+        first.selectedPlayerID = bob.id
+        first.reloadPlayers()
+        first.persistSelection()
+        first.resumeDownloads()
+        try await waitUntil { first.refreshQueue.current == nil }
+        XCTAssertEqual(FakeChessCom.asked, ["bob/2025/02"], "the site is left alone for the next player too")
+
+        FakeChessCom.answers = [:]
+        FakeChessCom.served = 0
+        let reopened = try model()
+        reopened.resumeDownloads()
+        try await waitUntil { reopened.refreshQueue.current == nil }
+        XCTAssertEqual(FakeChessCom.served, 0, "not one request during the pause")
+        XCTAssertEqual(reopened.trackedPlayers.map(\.status), [.rateLimited, .rateLimited])
+        guard case .rateLimited? = reopened.refreshError else { return XCTFail("it says why") }
+
+        reopened.preferences.set(PreferenceKey.requestsPausedUntil(.chessCom), String(Date().timeIntervalSince1970 - 1))
+        reopened.resumeDownloads()
+        try await waitUntil { reopened.refreshQueue.current == nil }
+        XCTAssertEqual(reopened.trackedPlayers.map(\.status), [.upToDate, .upToDate])
+    }
+
     /// The whole way through: a download that makes way for another player's ends up complete.
     @MainActor
     func testAnInterruptedPlayersGamesAllArrive() async throws {
@@ -296,6 +352,7 @@ final class ChessComDownloadTests: XCTestCase {
         await model.refreshSelectedPlayer()
         XCTAssertEqual(try model.games.totalGameCount(playerID: bob.id), 3)
         await first.value
+        try await waitUntil { model.refreshQueue.current == nil }
         XCTAssertEqual(try model.games.totalGameCount(playerID: alice.id), 3)
         model.selectedPlayerID = alice.id
         XCTAssertNil(model.refreshError, "making way is no failure")
@@ -319,6 +376,8 @@ private final class FakeChessCom: URLProtocol {
     /// The same with the player: "alice/2025/01".
     static var asked: [String] = []
     static var mostAtOnce = 0
+    /// Every request, whatever it asked for.
+    static var served = 0
     private static var open = 0
     private static var waiting: [FakeChessCom] = []
 
@@ -326,7 +385,7 @@ private final class FakeChessCom: URLProtocol {
     private var isOpen = false
 
     static func reset() {
-        months = []; answers = [:]; held = []; requests = []; asked = []; mostAtOnce = 0
+        months = []; answers = [:]; held = []; requests = []; asked = []; mostAtOnce = 0; served = 0
         lock.withLock { open = 0; waiting = [] }
     }
 
@@ -340,7 +399,7 @@ private final class FakeChessCom: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        Self.lock.withLock { Self.open += 1; Self.mostAtOnce = max(Self.mostAtOnce, Self.open); isOpen = true }
+        Self.lock.withLock { Self.served += 1; Self.open += 1; Self.mostAtOnce = max(Self.mostAtOnce, Self.open); isOpen = true }
         let parts = request.url!.path.split(separator: "/").map(String.init)
         if parts.count == 3 { return respond(200, ["username": parts[2]]) }
         if parts.last == "archives" {

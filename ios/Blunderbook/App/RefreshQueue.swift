@@ -27,7 +27,7 @@ final class RefreshQueue {
     /// The player on screen.
     @ObservationIgnored private let preferred: () -> UUID?
     @ObservationIgnored private var running: Task<Void, Never>?
-    @ObservationIgnored private var callers: [UUID: [CheckedContinuation<Void, Never>]] = [:]
+    @ObservationIgnored private var callers: [UUID: [UUID: CheckedContinuation<Void, Never>]] = [:]
 
     init(preferred: @escaping () -> UUID?, download: @escaping (UUID) async -> Bool) {
         self.preferred = preferred
@@ -36,15 +36,36 @@ final class RefreshQueue {
 
     func includes(_ player: UUID) -> Bool { current == player || waiting.contains(player) }
 
-    /// Returns once `player`'s games are in. Asking again meanwhile joins that download.
+    /// Returns once `player`'s games are in. Asking again meanwhile joins that download. It also
+    /// returns when another player goes first, or when the caller is cancelled, so a spinner never
+    /// waits for a player who is no longer on screen; the download goes on all the same.
     func refresh(_ player: UUID) async {
         add(player)
-        await withCheckedContinuation { callers[player, default: []].append($0) }
+        let caller = UUID()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                if Task.isCancelled {
+                    continuation.resume()
+                } else {
+                    callers[player, default: [:]][caller] = continuation
+                }
+            }
+        } onCancel: {
+            Task { @MainActor in self.callers[player]?.removeValue(forKey: caller)?.resume() }
+        }
+    }
+
+    /// Taking them out as they are resumed is what keeps it to once each.
+    private func releaseCallers(of player: UUID) {
+        for caller in (callers.removeValue(forKey: player) ?? [:]).values { caller.resume() }
     }
 
     /// Takes `player` in without waiting for the games.
     func add(_ player: UUID) {
         if !includes(player) { waiting.append(player) }
+        if player == preferred() {
+            for other in Array(callers.keys) where other != player { releaseCallers(of: other) }
+        }
         if current == nil {
             startNext()
         } else if current != player, player == preferred() {
@@ -57,7 +78,7 @@ final class RefreshQueue {
         if current == player { running?.cancel() }
         guard waiting.contains(player) else { return }
         waiting.removeAll { $0 == player }
-        for caller in callers.removeValue(forKey: player) ?? [] { caller.resume() }
+        releaseCallers(of: player)
     }
 
     private func startNext() {
@@ -71,7 +92,7 @@ final class RefreshQueue {
             current = nil
             startNext()
             guard isDone else { return }
-            for caller in callers.removeValue(forKey: next) ?? [] { caller.resume() }
+            releaseCallers(of: next)
         }
     }
 }

@@ -95,7 +95,7 @@ final class UsageAnalytics: @unchecked Sendable {
             case .refreshFailed(let error):
                 switch error {
                 case .playerNotFound: return ["kind": "player_not_found"]
-                case .archiveUnavailable: return ["kind": "archive_unavailable"]
+                case .archiveUnavailable, .newestGamesUnavailable: return ["kind": "archive_unavailable"]
                 case .offline: return ["kind": "offline"]
                 case .rateLimited: return ["kind": "rate_limited"]
                 case .serverError(let code): return ["kind": "server_error", "status": code]

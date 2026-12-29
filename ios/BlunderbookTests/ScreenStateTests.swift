@@ -119,20 +119,26 @@ final class ScreenStateTests: XCTestCase {
 
         onScreen = second
         let two = Task { await queue.refresh(second.id) }
-        try await waitUntil { queue.current == second.id }
+        // Whoever waited for the first one is let go at once, not when it is all in.
+        await one.value
+        XCTAssertTrue(firstReturned)
+        XCTAssertTrue(queue.includes(first.id), "its download still goes on later")
+        try await waitUntil { log.count == 3 }
         XCTAssertEqual(log, ["start first", "stop first", "start second"])
+        XCTAssertEqual(queue.current, second.id)
         XCTAssertEqual(reason(), .stillDownloading)
         // Asked for again, by another screen: joined, not started twice.
-        let again = Task { await queue.refresh(second.id) }
+        var joined = false
+        let again = Task { joined = true; await queue.refresh(second.id) }
+        try await waitUntil { joined }
         finished.insert(second.id)
         await two.value
         await again.value
         XCTAssertEqual(reason(), .noMatch)
 
         try await waitUntil { queue.current == first.id }
-        XCTAssertFalse(firstReturned, "whoever waits for the first one waits until it is all in")
         finished.insert(first.id)
-        await one.value
+        try await waitUntil { queue.current == nil }
         XCTAssertEqual(log, ["start first", "stop first", "start second", "end second", "start first", "end first"])
         XCTAssertNil(queue.current)
         XCTAssertEqual(queue.waiting, [])
@@ -156,6 +162,64 @@ final class ScreenStateTests: XCTestCase {
         await one.value
         await two.value
         XCTAssertEqual(log, [first, other])
+    }
+
+    /// A caller resumed twice would crash the test, and one never resumed would hang it.
+    @MainActor
+    func testACancelledCallerIsLetGoAndTheDownloadGoesOn() async throws {
+        let player = UUID()
+        var finished = false, stopped = false, returned = 0
+        let queue = RefreshQueue(preferred: { player }) { _ in
+            while !finished, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
+            stopped = Task.isCancelled
+            return finished
+        }
+        let calls = (0..<3).map { _ in Task { await queue.refresh(player); returned += 1 } }
+        try await waitUntil { queue.current == player }
+        calls[0].cancel()
+        await calls[0].value
+        XCTAssertEqual(returned, 1, "the others still wait")
+        XCTAssertEqual(queue.current, player)
+        // Cancelled before it began to wait, and cancelled as the games come in.
+        let late = Task { await queue.refresh(player) }
+        late.cancel()
+        await late.value
+        finished = true
+        calls[1].cancel()
+        for call in calls { await call.value }
+        XCTAssertEqual(returned, 3)
+        XCTAssertFalse(stopped)
+        try await waitUntil { queue.current == nil }
+        calls[1].cancel()
+    }
+
+    /// Let go by the player who goes first, then cancelled: resumed once.
+    @MainActor
+    func testACallerLetGoForAnotherPlayerCanStillBeCancelled() async throws {
+        let first = UUID(), second = UUID()
+        var onScreen = first, finished = false, log: [UUID] = []
+        let queue = RefreshQueue(preferred: { onScreen }) { id in
+            log.append(id)
+            while !finished, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
+            return finished
+        }
+        let one = Task { await queue.refresh(first) }
+        try await waitUntil { queue.current == first }
+        onScreen = second
+        let two = Task { await queue.refresh(second) }
+        try await waitUntil { queue.waiting.contains(second) || queue.current == second }
+        one.cancel()
+        await one.value
+        // Back to the first one while the second runs: the second's caller is let go too.
+        try await waitUntil { log.count == 2 }
+        onScreen = first
+        let back = Task { await queue.refresh(first) }
+        await two.value
+        try await waitUntil { log.count == 3 }
+        finished = true
+        await back.value
+        try await waitUntil { queue.current == nil }
+        XCTAssertEqual(log, [first, second, first, second])
     }
 
     func testTheDeviceIsCalledByItsName() {

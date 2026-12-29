@@ -16,6 +16,8 @@ import Foundation
 enum ProviderError: LocalizedError, Equatable {
     case playerNotFound
     case archiveUnavailable
+    /// Only the newest month could not be read; older games may have come in.
+    case newestGamesUnavailable
     case offline
     case rateLimited(retryAfter: TimeInterval?)
     case serverError(Int)
@@ -26,6 +28,7 @@ enum ProviderError: LocalizedError, Equatable {
         switch self {
         case .playerNotFound: return "That player was not found."
         case .archiveUnavailable: return "The game history is unavailable right now."
+        case .newestGamesUnavailable: return "The newest games are unavailable right now."
         case .offline: return "You appear to be offline."
         case .rateLimited: return "The site is limiting requests for now."
         case .serverError(let code): return "The site returned an error (\(code))."
@@ -38,6 +41,7 @@ enum ProviderError: LocalizedError, Equatable {
         switch self {
         case .playerNotFound: return "Check the spelling. Your saved data is unchanged."
         case .archiveUnavailable: return "Your downloaded games and reviews are unchanged. Try again later."
+        case .newestGamesUnavailable: return "Try again later."
         case .offline: return "Cached games and saved reviews are still available."
         case .rateLimited(let retryAfter):
             if let retryAfter { return "Requests pause for about \(Int(retryAfter)) seconds." }

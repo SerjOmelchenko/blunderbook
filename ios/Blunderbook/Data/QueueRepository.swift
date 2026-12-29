@@ -319,6 +319,8 @@ enum PreferenceKey {
     static let selectedPlayer = "selected_player"
     static let selectedTab = "selected_tab"
     static let filters = "filters"
+    /// Until when a site asked for no more requests, as seconds since 1970.
+    static func requestsPausedUntil(_ provider: Provider) -> String { "requests_paused_until_\(provider.rawValue)" }
     static let queuePaused = "queue_paused"
     static let reviewDepth = "review_depth"
     static let boardFlipped = "board_flipped"

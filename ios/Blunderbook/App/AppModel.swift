@@ -448,13 +448,20 @@ final class AppModel {
     }
 
     /// `downloading` stays stored until a download ends, so one the app was closed on is found
-    /// again. A first download that failed on the way has older games to come too.
+    /// again. One that failed is tried again, whether or not the player's games came in before.
     private static func isUnfinished(_ player: TrackedPlayer) -> Bool {
         switch player.status {
-        case .downloading: return true
-        case .offline, .rateLimited, .failed: return player.lastSuccessfulRefresh == nil
+        case .downloading, .offline, .rateLimited, .failed: return true
         default: return false
         }
+    }
+
+    /// How long a site still wants no requests. Kept across launches: closing the app must not
+    /// cut the pause short. More than a day can only be the clock having been changed.
+    private func requestPause(_ provider: Provider) -> TimeInterval? {
+        guard let until = preferences.string(PreferenceKey.requestsPausedUntil(provider)).flatMap(TimeInterval.init) else { return nil }
+        let left = until - Date().timeIntervalSince1970
+        return left > 0 && left <= 86_400 ? left : nil
     }
 
     /// `player` never says Downloading unless their download runs or is next.
@@ -472,6 +479,14 @@ final class AppModel {
     private func performRefresh(playerID: UUID) async -> Bool {
         // Gone if the player was removed while waiting.
         guard let player = trackedPlayers.first(where: { $0.id == playerID }) else { return true }
+        if let pause = requestPause(player.provider) {
+            var paused = player
+            paused.status = .rateLimited
+            try? players.save(paused)
+            refreshErrors[playerID] = .rateLimited(retryAfter: pause)
+            reloadPlayers()
+            return true
+        }
         refreshErrors[playerID] = nil
 
         var updated = player
@@ -520,6 +535,10 @@ final class AppModel {
             result.hasVerifiedWindow = outcome.boundedScopeComplete
         }
         try? players.save(result)
+        if case .rateLimited(let pause?)? = outcome.error {
+            preferences.set(PreferenceKey.requestsPausedUntil(player.provider),
+                            String(Date().addingTimeInterval(pause).timeIntervalSince1970))
+        }
         if let error = outcome.error { UsageAnalytics.shared.track(.refreshFailed(error)) }
         refreshErrors[playerID] = outcome.error
         reloadPlayers()

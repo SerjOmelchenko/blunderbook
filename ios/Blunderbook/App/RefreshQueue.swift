@@ -47,6 +47,14 @@ final class RefreshQueue {
         await withCheckedContinuation { callers[player, default: []].append($0) }
     }
 
+    /// Drops a player who is no longer followed: their download stops and is not taken up again.
+    func remove(_ player: UUID) {
+        if current == player { running?.cancel() }
+        guard waiting.contains(player) else { return }
+        waiting.removeAll { $0 == player }
+        for caller in callers.removeValue(forKey: player) ?? [] { caller.resume() }
+    }
+
     private func startNext() {
         guard let next = preferred().flatMap({ waiting.contains($0) ? $0 : nil }) ?? waiting.first else { return }
         waiting.removeAll { $0 == next }

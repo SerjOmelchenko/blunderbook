@@ -94,10 +94,11 @@ final class AppModel {
 
     // MARK: - Boot
 
-    init() {
+    /// Tests give a folder of their own and a session that never reaches the network.
+    init(directory: URL? = nil, session: URLSession? = nil) {
+        let directory = directory ?? AppModel.databaseDirectory()
         // Read the opening book off the main thread, before the first game screen needs it.
         Task.detached(priority: .utility) { _ = OpeningBook.shared }
-        let directory = AppModel.databaseDirectory()
         let path = directory.appendingPathComponent("chessanalyser.sqlite").path
         var openError: String?
         var database: SQLiteDatabase
@@ -120,11 +121,11 @@ final class AppModel {
         statistics = StatisticsRepository(database: database)
         mistakeBook = MistakeBookRepository(database: database)
         queue = QueueRepository(database: database)
-        telemetry = AnalysisTelemetry(directory: Self.databaseDirectory().appendingPathComponent("Telemetry", isDirectory: true))
+        telemetry = AnalysisTelemetry(directory: directory.appendingPathComponent("Telemetry", isDirectory: true))
         preferences = PreferencesRepository(database: database)
         tips = FirstRunTips(preferences: preferences)
         archives = ArchiveRepository(database: database)
-        sync = ArchiveSyncService(client: ChessComClient(), lichess: LichessClient(), players: players, games: games,
+        sync = ArchiveSyncService(client: ChessComClient(session: session), lichess: LichessClient(session: session), players: players, games: games,
                                   archives: archives)
         backup = BackupService(database: database, players: players, games: games, analyses: analyses)
         entitlement = EntitlementService(preferences: preferences)
@@ -148,7 +149,7 @@ final class AppModel {
         reloadPlayers()
         sharesUsageData = preferences.string(PreferenceKey.usageAnalyticsOff) != "1"
         UsageAnalytics.shared.configure(distinctID: sharesUsageData ? usageAnalyticsID() : nil,
-                                        directory: Self.databaseDirectory())
+                                        directory: directory)
     }
 
     /// What the performance log needs to tell one phone and build from another.
@@ -368,6 +369,7 @@ final class AppModel {
     func removePlayer(_ player: TrackedPlayer) throws {
         try players.delete(id: player.id)
         try? archives.deleteAll(playerID: player.id)
+        refreshQueue.remove(player.id)
         reloadPlayers()
         touch()
     }
@@ -470,8 +472,12 @@ final class AppModel {
         refreshGeneration &+= 1
         currentProgress = nil
 
-        // Removed during the download: saving the result would bring the player back.
-        guard trackedPlayers.contains(where: { $0.id == playerID }) else { return true }
+        // Removed during the download: saving the result would bring the player back. Games
+        // written while they were being removed go too.
+        guard trackedPlayers.contains(where: { $0.id == playerID }) else {
+            try? players.delete(id: playerID)
+            return true
+        }
         // Stopped for another player: no failure. What is stored stays, and the rest follows.
         if Task.isCancelled, outcome.error != nil {
             touch()

@@ -25,7 +25,7 @@ enum ProviderError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .playerNotFound: return "That player was not found."
-        case .archiveUnavailable: return "Part of the game history is unavailable right now."
+        case .archiveUnavailable: return "The game history is unavailable right now."
         case .offline: return "You appear to be offline."
         case .rateLimited: return "The site is limiting requests for now."
         case .serverError(let code): return "The site returned an error (\(code))."
@@ -37,7 +37,7 @@ enum ProviderError: LocalizedError, Equatable {
     var recoverySuggestion: String? {
         switch self {
         case .playerNotFound: return "Check the spelling. Your saved data is unchanged."
-        case .archiveUnavailable: return "Other games were still downloaded. Try again later."
+        case .archiveUnavailable: return "Your downloaded games and reviews are unchanged. Try again later."
         case .offline: return "Cached games and saved reviews are still available."
         case .rateLimited(let retryAfter):
             if let retryAfter { return "Requests pause for about \(Int(retryAfter)) seconds." }
@@ -93,10 +93,13 @@ actor ProviderTransport {
     private let userAgent: String
     /// How long to pause after a 429 that did not say: Lichess asks for a full minute.
     private let defaultRateLimitPause: TimeInterval
+    /// The waits between attempts after a network failure or a 5xx, in seconds.
+    private let retryDelays: [TimeInterval]
     /// Set while the provider has asked us to back off.
     private(set) var rateLimitedUntil: Date?
 
     init(session: URLSession? = nil, accept: String, defaultRateLimitPause: TimeInterval = 60,
+         retryDelays: [TimeInterval] = ProviderTransport.standardRetryDelays,
          appVersion: String = Bundle.main.appVersion) {
         if let session {
             self.session = session
@@ -108,6 +111,7 @@ actor ProviderTransport {
             self.session = URLSession(configuration: configuration)
         }
         self.defaultRateLimitPause = defaultRateLimitPause
+        self.retryDelays = retryDelays
         // A descriptive User-Agent is what both sites ask for; Lichess refuses generic ones.
         userAgent = "Blunderbook/\(appVersion) (iOS local analysis app; contact: somelchenko.work@gmail.com)"
     }
@@ -184,7 +188,7 @@ actor ProviderTransport {
     private struct ServerFailure: Error { var code: Int }
 
     private func withRetries<T>(_ operation: () async throws -> T) async throws -> T {
-        let delays: [TimeInterval] = [2, 4, 8, 16, 32]
+        let delays = retryDelays
         var attempt = 0
 
         while true {
@@ -206,6 +210,8 @@ actor ProviderTransport {
             }
         }
     }
+
+    static let standardRetryDelays: [TimeInterval] = [2, 4, 8, 16, 32]
 
     private static let offlineCodes: Set<URLError.Code> = [
         .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff, .networkConnectionLost

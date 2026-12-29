@@ -27,6 +27,8 @@ struct RefreshOutcome {
     var eligibleKnown = 0
     var windowCount = 0
     var monthsVisited = 0
+    /// Months the site lists but answers "not found" for. They are asked for again at each refresh.
+    var missingMonths = 0
     /// True when the intended scope was fully downloaded and the window may be published (§4).
     var boundedScopeComplete = false
     var error: ProviderError?
@@ -188,9 +190,22 @@ final class ArchiveSyncService {
                 let needsFetch = !settled || validatorAge > 30 * 86_400
 
                 if needsFetch {
-                    let response = try await client.games(month: month,
+                    let response: ArchiveResponse
+                    do {
+                        response = try await client.games(month: month,
                                                           etag: cached?.etag,
                                                           lastModified: cached?.lastModified)
+                    } catch ProviderError.archiveUnavailable {
+                        // Chess.com lists some months it then answers 404 for.
+                        // Such a month must not hide the older ones. Nothing is recorded, so it
+                        // is asked for again and its games arrive if the site mends it. Every
+                        // other failure ends the refresh, and the next one carries on from here.
+                        outcome.missingMonths += 1
+                        state.monthsCompleted += 1
+                        progress(state)
+                        if Task.isCancelled { throw ProviderError.cancelled }
+                        continue
+                    }
                     if !response.notModified {
                         let records = Self.records(from: response.games)
                         try games.upsert(records.map(\.record))
@@ -216,8 +231,11 @@ final class ArchiveSyncService {
                 if Task.isCancelled { throw ProviderError.cancelled }
             }
 
+            // Not one month could be read: that is the site failing, not a gap.
+            if !months.isEmpty, outcome.missingMonths == months.count { throw ProviderError.archiveUnavailable }
+
             outcome.newGames = stored
-            outcome.eligibleKnown = eligibleSeen
+            outcome.eligibleKnown = try games.totalGameCount(playerID: player.id)
             outcome.boundedScopeComplete = true
             outcome.windowCount = try games.publishFreeWindow(playerID: player.id, limit: Self.freeWindowLimit)
             outcome.status = .upToDate

@@ -32,8 +32,8 @@ actor ChessComClient {
 
     private let transport: ProviderTransport
 
-    init(session: URLSession? = nil) {
-        transport = ProviderTransport(session: session, accept: "application/json")
+    init(session: URLSession? = nil, retryDelays: [TimeInterval] = ProviderTransport.standardRetryDelays) {
+        transport = ProviderTransport(session: session, accept: "application/json", retryDelays: retryDelays)
     }
 
     // MARK: - Endpoints

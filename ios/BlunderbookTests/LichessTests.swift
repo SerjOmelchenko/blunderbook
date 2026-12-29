@@ -177,8 +177,11 @@ final class LichessTests: XCTestCase {
 
     func testAnInterruptedImportCarriesOnFromWhereItStopped() async throws {
         FakeLichess.games = FakeLichess.history(count: 250)
-        FakeLichess.breakAfter = 120
         let player = try lichessPlayer()
+        // A failure drops what URLSession holds and the app has not read yet, so the connection
+        // breaks once the two whole batches of the 120 games are stored, as after a real wait.
+        FakeLichess.breakAfter = 120
+        FakeLichess.breakWhen = { [games] in ((try? games?.totalGameCount(playerID: player.id)) ?? 0) >= 100 }
 
         let broken = await sync.refresh(player: player, scope: .freeWindow) { _ in }
         XCTAssertEqual(broken.error, .offline)
@@ -251,12 +254,15 @@ private final class FakeLichess: URLProtocol {
     static var requests: [URL] = []
     /// When set, the export stream fails after this many games.
     static var breakAfter: Int?
+    /// The failure waits for this.
+    static var breakWhen: () -> Bool = { true }
     static var rateLimited = false
 
     static func reset() {
         games = []
         requests = []
         breakAfter = nil
+        breakWhen = { true }
         rateLimited = false
     }
 
@@ -301,7 +307,10 @@ private final class FakeLichess: URLProtocol {
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         if let breakAfter = Self.breakAfter, lines.count > breakAfter {
             client?.urlProtocol(self, didLoad: Data(lines.prefix(breakAfter).joined().utf8))
-            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            DispatchQueue.global().async { [self] in
+                for _ in 0..<2_000 where !Self.breakWhen() { usleep(5_000) }
+                client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            }
             return
         }
         client?.urlProtocol(self, didLoad: Data(lines.joined().utf8))

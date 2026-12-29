@@ -195,6 +195,31 @@ final class LichessTests: XCTestCase {
         XCTAssertTrue(try archives.cursor(playerID: player.id).complete)
     }
 
+    /// Cancelled for another player's download, with the stream still open and no limit asked for:
+    /// its end must not be taken for the first game on the account.
+    func testACancelledHistoryIsNeverCompleteAndCarriesOn() async throws {
+        FakeLichess.games = FakeLichess.history(count: 250)
+        let player = try lichessPlayer()
+        FakeLichess.breakAfter = 120
+        FakeLichess.breakWhen = { false }
+        defer { FakeLichess.breakWhen = { true } }
+
+        let download = Task { await sync.refresh(player: player, scope: .allDownloaded) { _ in } }
+        for _ in 0..<1_000 where try games.totalGameCount(playerID: player.id) < 100 { try await Task.sleep(for: .milliseconds(5)) }
+        download.cancel()
+        let stopped = await download.value
+        XCTAssertEqual(stopped.error, .cancelled)
+        XCTAssertFalse(stopped.boundedScopeComplete)
+        XCTAssertFalse(try archives.cursor(playerID: player.id).complete)
+        XCTAssertLessThan(try games.totalGameCount(playerID: player.id), 250)
+
+        FakeLichess.breakAfter = nil
+        let resumed = await sync.refresh(player: player, scope: .allDownloaded) { _ in }
+        XCTAssertNil(resumed.error)
+        XCTAssertEqual(try games.totalGameCount(playerID: player.id), 250)
+        XCTAssertTrue(try archives.cursor(playerID: player.id).complete)
+    }
+
     func testTheFreePlanStopsOnceTheLatestThousandGamesAreStored() async throws {
         FakeLichess.games = FakeLichess.history(count: 1_200)
         let player = try lichessPlayer()

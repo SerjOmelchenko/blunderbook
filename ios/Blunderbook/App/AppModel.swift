@@ -216,7 +216,7 @@ final class AppModel {
             }
         }
         if selectedPlayer != nil, UIApplication.shared.applicationState != .background {
-            Task { await refreshSelectedPlayer() }
+            resumeDownloads()
         }
     }
 
@@ -300,7 +300,7 @@ final class AppModel {
     var canAddPlayer: Bool { isPremium || trackedPlayers.count < FreePlan.maxPlayers }
 
     func reloadPlayers() {
-        trackedPlayers = (try? players.all()) ?? []
+        trackedPlayers = ((try? players.all()) ?? []).map(asShown)
         if selectedPlayerID == nil { selectedPlayerID = trackedPlayers.first?.id }
         if let selectedPlayerID, !trackedPlayers.contains(where: { $0.id == selectedPlayerID }) {
             self.selectedPlayerID = trackedPlayers.first?.id
@@ -435,6 +435,34 @@ final class AppModel {
     func refreshSelectedPlayer() async {
         guard !isUsingFixtures, let player = selectedPlayer else { return }
         await refreshQueue.refresh(player.id)
+    }
+
+    /// Refreshes the selected player, then goes on with every download that was cut short: by
+    /// another player's, by a lost connection, or by the app being closed. One at a time.
+    func resumeDownloads() {
+        guard !isUsingFixtures, let selected = selectedPlayer else { return }
+        refreshQueue.add(selected.id)
+        for player in (try? players.all()) ?? [] where player.id != selected.id && Self.isUnfinished(player) {
+            refreshQueue.add(player.id)
+        }
+    }
+
+    /// `downloading` stays stored until a download ends, so one the app was closed on is found
+    /// again. A first download that failed on the way has older games to come too.
+    private static func isUnfinished(_ player: TrackedPlayer) -> Bool {
+        switch player.status {
+        case .downloading: return true
+        case .offline, .rateLimited, .failed: return player.lastSuccessfulRefresh == nil
+        default: return false
+        }
+    }
+
+    /// `player` never says Downloading unless their download runs or is next.
+    private func asShown(_ player: TrackedPlayer) -> TrackedPlayer {
+        guard player.status == .downloading, !refreshQueue.includes(player.id) else { return player }
+        var player = player
+        player.status = player.lastSuccessfulRefresh == nil ? .never : .upToDate
+        return player
     }
 
     /// How often the lists take in the games of a first download, in seconds.

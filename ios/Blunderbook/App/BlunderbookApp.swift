@@ -62,7 +62,7 @@ struct BlunderbookApp: App {
                 BackgroundAnalysisController.shared.sceneDidBecomeActive()
                 model.conditions.update()
                 // Refresh on foreground; duplicate refreshes coalesce inside the model (§4).
-                Task { await model.refreshSelectedPlayer() }
+                model.resumeDownloads()
             case .background:
                 UsageAnalytics.shared.track(.appBackgrounded)
                 UsageAnalytics.shared.flushForBackground()

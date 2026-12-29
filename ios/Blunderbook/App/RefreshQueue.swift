@@ -38,13 +38,18 @@ final class RefreshQueue {
 
     /// Returns once `player`'s games are in. Asking again meanwhile joins that download.
     func refresh(_ player: UUID) async {
+        add(player)
+        await withCheckedContinuation { callers[player, default: []].append($0) }
+    }
+
+    /// Takes `player` in without waiting for the games.
+    func add(_ player: UUID) {
         if !includes(player) { waiting.append(player) }
         if current == nil {
             startNext()
         } else if current != player, player == preferred() {
             running?.cancel()
         }
-        await withCheckedContinuation { callers[player, default: []].append($0) }
     }
 
     /// Drops a player who is no longer followed: their download stops and is not taken up again.

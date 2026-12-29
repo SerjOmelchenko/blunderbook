@@ -159,6 +159,8 @@ struct MistakeOccurrence: Hashable, Identifiable {
     var repeatsSameMove = false
     /// True when a repeat was made against the clock, whether or not this one was.
     var repeatsAgainstTheClock = false
+    /// How many games the position went wrong in; it can go wrong twice in one.
+    var gamesCount: Int { Set(repeats.map(\.gameKey) + [gameKey]).count }
     var id: String { "\(gameKey)#\(ply)" }
     var ref: MistakeRef { MistakeRef(gameKey: gameKey, ply: ply) }
 

@@ -728,7 +728,7 @@ struct MistakeCard: View {
     }
 
     private var board: some View {
-        let stacked = min(2, occurrence.repeats.count)
+        let stacked = min(2, occurrence.gamesCount - 1)
         return ZStack(alignment: .bottomTrailing) {
             ForEach(0..<stacked, id: \.self) { layer in
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -755,7 +755,7 @@ struct MistakeCard: View {
     }
 
     private var repeatText: String {
-        let games = Set(occurrence.repeats.map(\.gameKey) + [occurrence.gameKey]).count
+        let games = occurrence.gamesCount
         return occurrence.repeatsSameMove
             ? "You played \(occurrence.san) here in \(games) games"
             : "Same position, wrong in \(games) games"

@@ -79,6 +79,19 @@ final class MistakeBookTests: XCTestCase {
         XCTAssertEqual(book.shown(kind: nil, focus: .repeated).map(\.gameKey), ["a"])
     }
 
+    func testAPositionMissedTwiceInOneGameCountsThatGameOnce() throws {
+        let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+        let all = [mistake("a", ply: 20, fen: fen), mistake("a", ply: 10, fen: fen), mistake("b", fen: fen, daysAgo: 2)]
+        let book = book(all)
+        XCTAssertEqual(book.puzzles.map(\.repeats.count), [2], "a solve still counts for all three errors")
+        // The card, narrowed or not, and the drill opened from the list or from a game.
+        XCTAssertEqual(book.puzzles.map(\.gamesCount), [2])
+        XCTAssertEqual(book.shown(kind: nil, focus: .repeated).map(\.gamesCount), [2])
+        XCTAssertEqual(MistakeBook.errors(ofGame: "a", in: all).map(\.gamesCount), [2, 2])
+        XCTAssertEqual(MistakeBook.errors(ofGame: "b", in: all).map(\.gamesCount), [2])
+        XCTAssertEqual(mistake("c").gamesCount, 1)
+    }
+
     func testTheBiggestLeakPrefersAPatternAndKnowsItsTrend() {
         let book = book([
             mistake("a", daysAgo: 2, kinds: [.pattern(.allowedFork)]),

@@ -168,6 +168,7 @@ final class ArchiveSyncService {
             state.monthsTotal = months.count
             progress(state)
 
+            var newestIsMissing = false
             var eligibleSeen = 0
             var stored = 0
             let now = Date()
@@ -201,6 +202,7 @@ final class ArchiveSyncService {
                         // is asked for again and its games arrive if the site mends it. Every
                         // other failure ends the refresh, and the next one carries on from here.
                         outcome.missingMonths += 1
+                        if month == months.first { newestIsMissing = true }
                         state.monthsCompleted += 1
                         progress(state)
                         if Task.isCancelled { throw ProviderError.cancelled }
@@ -236,8 +238,10 @@ final class ArchiveSyncService {
 
             outcome.newGames = stored
             outcome.eligibleKnown = try games.totalGameCount(playerID: player.id)
-            outcome.boundedScopeComplete = true
             outcome.windowCount = try games.publishFreeWindow(playerID: player.id, limit: Self.freeWindowLimit)
+            // Older months are in, but without the newest one the latest games are not: not up to date.
+            if newestIsMissing { throw ProviderError.archiveUnavailable }
+            outcome.boundedScopeComplete = true
             outcome.status = .upToDate
         } catch {
             record(error, player: player, in: &outcome)

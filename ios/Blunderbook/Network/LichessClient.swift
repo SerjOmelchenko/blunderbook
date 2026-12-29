@@ -82,6 +82,8 @@ actor LichessClient {
                       let exported = Self.exportedGame(object) else { continue }
                 try receive(exported)
             }
+            // A cancelled stream can also just end: that is not the end of the history.
+            if Task.isCancelled { throw ProviderError.cancelled }
         } catch {
             throw ProviderTransport.classify(error)
         }

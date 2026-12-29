@@ -636,7 +636,7 @@ struct MistakeDrillScreen: View {
                     SpentLabel(spent: spent, isRushed: occurrence.has(.rushed), isShort: occurrence.has(.timeTrouble))
                 }
                 if !occurrence.repeats.isEmpty {
-                    Text("\u{00D7}\(occurrence.repeats.count + 1) games")
+                    Text("\u{00D7}\(occurrence.gamesCount) games")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Palette.brass)
                 }

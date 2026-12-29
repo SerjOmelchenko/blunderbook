@@ -60,7 +60,7 @@ final class ChessComDownloadTests: XCTestCase {
 
     func testAMissingMonthNeverHidesTheOlderOnes() async throws {
         let months = ["2025/01", "2025/02", "2025/03", "2025/04", "2025/05"]
-        for (name, missing, code) in [("in the middle", ["2025/03"], 404), ("the newest", ["2025/05"], 404),
+        for (name, missing, code) in [("in the middle", ["2025/03"], 404),
                                       ("several in a row", ["2025/02", "2025/03", "2025/04"], 404),
                                       ("the oldest", ["2025/01"], 404), ("gone", ["2025/03"], 410)] {
             FakeChessCom.reset()
@@ -126,6 +126,27 @@ final class ChessComDownloadTests: XCTestCase {
             // The service that was rate limited keeps its pause; this one was not.
             XCTAssertNil(next.error, "\(code)")
             XCTAssertEqual(try stored(player), ["2025/01", "2025/02", "2025/03"], "\(code) is made up for")
+            try players.delete(id: player.id)
+        }
+    }
+
+    func testWithoutTheNewestMonthTheOlderOnesArriveAndItIsNotUpToDate() async throws {
+        FakeChessCom.months = ["2025/01", "2025/02", "2025/03", "2025/04"]
+        for missing in [["2025/04"], ["2025/03", "2025/04"]] {
+            for month in missing { FakeChessCom.answers[month] = 404 }
+            let player = try follow()
+            let outcome = await refresh(player)
+            XCTAssertEqual(outcome.error, .archiveUnavailable)
+            XCTAssertNotEqual(outcome.status, .upToDate)
+            XCTAssertFalse(outcome.boundedScopeComplete)
+            XCTAssertEqual(try stored(player), FakeChessCom.months.filter { !missing.contains($0) })
+            XCTAssertEqual(outcome.windowCount, 4 - missing.count, "what arrived is there to use")
+
+            FakeChessCom.answers = [:]
+            let mended = await refresh(player)
+            XCTAssertNil(mended.error)
+            XCTAssertEqual(mended.status, .upToDate)
+            XCTAssertEqual(try stored(player), FakeChessCom.months)
             try players.delete(id: player.id)
         }
     }
@@ -206,6 +227,56 @@ final class ChessComDownloadTests: XCTestCase {
         XCTAssertEqual(try model.games.totalGameCount(playerID: bob.id), 2)
     }
 
+    /// Closed while Bob's games were downloading and Alice's waited, unfinished.
+    @MainActor
+    func testReopenedTheAppGoesOnWithEveryUnfinishedDownload() async throws {
+        let closed = try model()
+        FakeChessCom.months = ["2025/01", "2025/02", "2025/03"]
+        FakeChessCom.held = ["2025/02"]
+        let alice = TrackedPlayer(username: "alice", displayUsername: "Alice")
+        let bob = TrackedPlayer(username: "bob", displayUsername: "Bob")
+        var carol = TrackedPlayer(username: "carol", displayUsername: "Carol")
+        carol.status = .offline
+        var dave = TrackedPlayer(username: "dave", displayUsername: "Dave")
+        dave.status = .upToDate
+        dave.lastSuccessfulRefresh = Date()
+        for player in [alice, bob, carol, dave] { try closed.players.save(player) }
+        closed.reloadPlayers()
+        closed.selectedPlayerID = alice.id
+        let first = Task { await closed.refreshSelectedPlayer() }
+        try await waitUntil { FakeChessCom.asked.contains("alice/2025/02") }
+        closed.selectedPlayerID = bob.id
+        closed.persistSelection()
+        let second = Task { await closed.refreshSelectedPlayer() }
+        try await waitUntil { FakeChessCom.asked.contains("bob/2025/02") }
+        XCTAssertEqual(closed.trackedPlayers.filter { $0.status == .downloading }.count, 2)
+
+        // The first model never hears back: it stands for the app that was closed.
+        FakeChessCom.held = []
+        FakeChessCom.asked = []
+        let reopened = try model()
+        XCTAssertEqual(reopened.selectedPlayerID, bob.id)
+        XCTAssertFalse(reopened.trackedPlayers.contains { $0.status == .downloading }, "nothing runs yet")
+        reopened.resumeDownloads()
+        try await waitUntil { reopened.refreshQueue.current == nil }
+        XCTAssertEqual(FakeChessCom.asked.first, "bob/2025/02", "the player on screen first")
+        XCTAssertEqual(Set(FakeChessCom.asked.dropFirst(2)), ["alice/2025/02", "alice/2025/01",
+                                                               "carol/2025/03", "carol/2025/02", "carol/2025/01"])
+        for player in [alice, bob, carol] {
+            XCTAssertEqual(try reopened.games.totalGameCount(playerID: player.id), 3, player.username)
+        }
+        XCTAssertEqual(reopened.trackedPlayers.map(\.status), Array(repeating: .upToDate, count: 4))
+        // With everything in, only the player on screen is checked.
+        FakeChessCom.asked = []
+        reopened.resumeDownloads()
+        XCTAssertTrue(reopened.refreshQueue.waiting.isEmpty)
+        try await waitUntil { reopened.refreshQueue.current == nil }
+
+        for player in [alice, bob] { try closed.removePlayer(player) }
+        await first.value
+        await second.value
+    }
+
     /// The whole way through: a download that makes way for another player's ends up complete.
     @MainActor
     func testAnInterruptedPlayersGamesAllArrive() async throws {
@@ -245,6 +316,8 @@ private final class FakeChessCom: URLProtocol {
     static var held: Set<String> = []
     /// The months asked for, in order.
     static var requests: [String] = []
+    /// The same with the player: "alice/2025/01".
+    static var asked: [String] = []
     static var mostAtOnce = 0
     private static var open = 0
     private static var waiting: [FakeChessCom] = []
@@ -253,7 +326,7 @@ private final class FakeChessCom: URLProtocol {
     private var isOpen = false
 
     static func reset() {
-        months = []; answers = [:]; held = []; requests = []; mostAtOnce = 0
+        months = []; answers = [:]; held = []; requests = []; asked = []; mostAtOnce = 0
         lock.withLock { open = 0; waiting = [] }
     }
 
@@ -275,6 +348,7 @@ private final class FakeChessCom: URLProtocol {
         }
         month = parts.suffix(2).joined(separator: "/")
         Self.requests.append(month)
+        Self.asked.append("\(parts[2])/\(month)")
         if Self.held.contains(month) {
             Self.lock.withLock { Self.waiting.append(self) }
         } else {

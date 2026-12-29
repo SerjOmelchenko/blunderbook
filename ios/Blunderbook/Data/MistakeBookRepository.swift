@@ -169,6 +169,25 @@ final class MistakeBookRepository {
         }
     }
 
+    /// What the Mistakes tab lists and its sessions drill: every error in the view, or, with
+    /// `gameKey`, that game's whatever the filters. Either way each knows the same position in
+    /// the view's other games.
+    func errors(playerID: UUID, filters: GameFilters, scope: PlanScope, gameKey: String? = nil) throws -> [MistakeOccurrence] {
+        let view = try occurrences(playerID: playerID, filters: filters, scope: scope)
+        guard let gameKey else { return view }
+        let game = try occurrences(playerID: playerID, filters: filters, scope: scope, gameKey: gameKey)
+        return MistakeBook.errors(ofGame: gameKey, in: game + view.filter { $0.gameKey != gameKey })
+    }
+
+    /// Another session's worth, leaving out what `queue` drilled.
+    func nextSession(after queue: [MistakeOccurrence], playerID: UUID, filters: GameFilters, scope: PlanScope,
+                     gameKey: String? = nil) throws -> [MistakeOccurrence] {
+        let errors = try errors(playerID: playerID, filters: filters, scope: scope, gameKey: gameKey)
+        let done = Set(queue.map(\.id))
+        return Array(MistakeBook(occurrences: errors).trainingPick(count: 5 + queue.count)
+            .filter { !done.contains($0.id) }.prefix(5))
+    }
+
     private func clock(gameKey: String, ply: Int, pgn: String?, timeControl: String?) -> MistakeClock? {
         let gameClock: GameClock?
         if let cached = clocks[gameKey] {

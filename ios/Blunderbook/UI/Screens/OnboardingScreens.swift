@@ -67,7 +67,7 @@ struct WelcomeScreen: View {
                     .font(.display(.largeTitle))
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Too fast, short of time, or the same position again. Follow any Chess.com or Lichess player and analyse the games you choose, on this device.")
+                Text("Too fast, short of time, or the same position again: Premium finds the pattern. For free, follow any Chess.com or Lichess player and analyse the games you choose, on this device.")
                     .font(.body)
                     .foregroundStyle(Palette.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)

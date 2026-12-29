@@ -194,14 +194,19 @@ struct MistakeBook {
         var title: String
         /// The puzzles listed under it.
         var items: [MistakeOccurrence]
-        /// The errors they stand for that were made that week, counted one by one; a puzzle
-        /// listed only for an older game's error counts as one.
+        /// The errors they stand for, counted one by one, so the weeks add up to the list's label.
         var errors: [MistakeRef]
+        /// How many of those were made before that week, in older games with the same position.
+        var earlier = 0
+        /// Under Repeated positions, whose label counts positions, the weeks count them too.
+        var countsPositions = false
         var id: Date { start }
 
         var caption: String {
+            if countsPositions { return "\(items.count) position\(items.count == 1 ? "" : "s")" }
             let games = Set(errors.map(\.gameKey)).count
             return "\(errors.count) error\(errors.count == 1 ? "" : "s") in \(games) game\(games == 1 ? "" : "s")"
+                + (earlier > 0 ? ", \(earlier) earlier" : "")
         }
     }
 
@@ -209,7 +214,7 @@ struct MistakeBook {
     let all: [MistakeOccurrence]
     /// One per position: the newest, carrying the others as `repeats`.
     let puzzles: [MistakeOccurrence]
-    /// Every error a repeated puzzle stands for, itself first, by the puzzle's id.
+    /// Every error a repeated puzzle stands for, newest first, by the id of each of them.
     private let repeatedErrors: [String: [MistakeOccurrence]]
     let backlog: MistakeBacklog
     let trends: [MistakeCategory: Trend]
@@ -241,7 +246,7 @@ struct MistakeBook {
     }
 
     init(occurrences: [MistakeOccurrence], now: Date = Date(), calendar: Calendar = .current) {
-        self.all = occurrences
+        var occurrences = occurrences
         self.now = now
         self.calendar = calendar
 
@@ -262,11 +267,18 @@ struct MistakeBook {
                 puzzle.repeatsSameMove = members.allSatisfy { occurrences[$0].uci == occurrence.uci }
                 puzzle.repeatsAgainstTheClock = members.contains { occurrences[$0].isAgainstTheClock }
                 hidden.formUnion(members)
-                repeatedErrors[occurrence.id] = [occurrence] + members.map { occurrences[$0] }
+                // One rule for the list, the figures and the widget: a position is solved when
+                // its newest error is, even if an older game was analysed after that.
+                if let solvedAt = occurrence.solvedAt {
+                    for member in members where !occurrences[member].isSolved { occurrences[member].solvedAt = solvedAt }
+                }
+                let errors = [occurrence] + members.map { occurrences[$0] }
+                for error in errors { repeatedErrors[error.id] = errors }
                 repeated += 1
             }
             puzzles.append(puzzle)
         }
+        self.all = occurrences
         self.puzzles = puzzles
         self.repeatedErrors = repeatedErrors
         self.repeatedCount = repeated
@@ -380,13 +392,26 @@ struct MistakeBook {
         }
     }
 
-    /// The puzzles to list, newest first: each one that stands for an error the narrowing asks
-    /// for, even when that was in an older game than the one on the card.
+    /// The puzzles to list, newest first. Under a narrowing each is shown as the newest error the
+    /// narrowing asks for, so its clock, kind and week are the ones asked about; it stays the
+    /// same puzzle, as solved as its newest error, and a solve counts for every game.
     func shown(kind: MistakeCategory?, focus: MistakeFocus?) -> [MistakeOccurrence] {
-        puzzles.filter { puzzle in
-            if focus == .repeated, puzzle.repeats.isEmpty { return false }
-            return errors(of: puzzle).contains { matches($0, kind: kind, focus: focus) }
+        let shown = puzzles.compactMap { puzzle -> MistakeOccurrence? in
+            if focus == .repeated, puzzle.repeats.isEmpty { return nil }
+            let errors = errors(of: puzzle)
+            guard var card = errors.first(where: { matches($0, kind: kind, focus: focus) }) else { return nil }
+            if card.id == puzzle.id { return puzzle }
+            let others = errors.filter { $0.id != card.id }
+            card.repeats = others.map(\.ref)
+            card.repeatsSameMove = puzzle.repeatsSameMove
+            card.repeatsAgainstTheClock = others.contains(where: \.isAgainstTheClock)
+            card.solvedAt = puzzle.solvedAt
+            card.review = puzzle.review
+            return card
         }
+        return shown.enumerated().sorted {
+            $0.element.endTime != $1.element.endTime ? $0.element.endTime > $1.element.endTime : $0.offset < $1.offset
+        }.map(\.element)
     }
 
     /// What a narrowing's label counts, the way the panels above the list count it: errors one
@@ -400,22 +425,20 @@ struct MistakeBook {
     }
 
     /// `items` by the week their game ended: "This week", "Last week", then the dates. Each week
-    /// counts the errors made in it that `kind` and `focus` ask for.
+    /// counts the errors its puzzles stand for that `kind` and `focus` ask for.
     func sections(_ items: [MistakeOccurrence], kind: MistakeCategory? = nil, focus: MistakeFocus? = nil) -> [Section] {
         var sections: [Section] = []
         let thisWeek = RatingSeries.start(of: now, period: .week, calendar: calendar)
         for item in items {
             let start = RatingSeries.start(of: item.endTime, period: .week, calendar: calendar)
             if sections.last?.start != start {
-                sections.append(Section(start: start, title: title(week: start, thisWeek: thisWeek), items: [], errors: []))
+                sections.append(Section(start: start, title: title(week: start, thisWeek: thisWeek), items: [], errors: [],
+                                        countsPositions: focus == .repeated))
             }
             sections[sections.count - 1].items.append(item)
-            let made = errors(of: item).filter { error in
-                matches(error, kind: kind, focus: focus)
-                    && RatingSeries.start(of: error.endTime, period: .week, calendar: calendar) == start
-            }.map(\.ref)
-            // Listed for an older game's error alone: the week still shows this one.
-            sections[sections.count - 1].errors += made.isEmpty ? [item.ref] : made
+            let made = errors(of: item).filter { matches($0, kind: kind, focus: focus) }
+            sections[sections.count - 1].errors += made.map(\.ref)
+            sections[sections.count - 1].earlier += made.filter { $0.endTime < start }.count
         }
         return sections
     }

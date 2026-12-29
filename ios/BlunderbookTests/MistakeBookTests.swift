@@ -142,9 +142,9 @@ final class MistakeBookTests: XCTestCase {
         let focus = MistakeFocus.time(.rushed)
         XCTAssertEqual(book.count(focus), 2)
         XCTAssertEqual(book.shownCount(kind: nil, focus: focus), 2)
-        XCTAssertEqual(book.shown(kind: nil, focus: focus).map(\.gameKey), ["a"], "listed once, under the newest")
+        XCTAssertEqual(book.shown(kind: nil, focus: focus).map(\.gameKey), ["b"], "listed once, as the newest that was rushed")
         XCTAssertEqual(book.shownCount(kind: .pattern(.allowedFork), focus: nil), 1)
-        XCTAssertEqual(book.shown(kind: .pattern(.allowedFork), focus: nil).map(\.gameKey), ["a"])
+        XCTAssertEqual(book.shown(kind: .pattern(.allowedFork), focus: nil).map(\.gameKey), ["b"])
         XCTAssertEqual(book.shownCount(kind: .pattern(.undefendedPiece), focus: focus), 1)
         let opening = MistakeFocus.opening("Italian Game")
         XCTAssertEqual(book.shownCount(kind: nil, focus: opening), book.count(opening))
@@ -163,8 +163,11 @@ final class MistakeBookTests: XCTestCase {
         for (trait, clock) in [(TimeTrait.rushed, rushed), (.timeTrouble, short)] {
             let book = book([mistake("a", fen: fen, daysAgo: 1, clock: calm), mistake("b", fen: fen, daysAgo: 9, clock: clock)])
             let listed = try XCTUnwrap(book.shown(kind: nil, focus: .time(trait)).first)
-            XCTAssertEqual(listed.gameKey, "a")
-            XCTAssertEqual(book.sections([listed], focus: .time(trait)).map(\.caption), ["1 error in 1 game"], "never none above a card")
+            XCTAssertEqual(listed.gameKey, "b", "the card is the error that was against the clock")
+            XCTAssertTrue(listed.has(trait))
+            XCTAssertEqual(listed.repeats, [MistakeRef(gameKey: "a", ply: 10)])
+            XCTAssertEqual(book.sections([listed], focus: .time(trait)).map(\.title), ["Last week"], "under the week it was made")
+            XCTAssertEqual(book.sections([listed], focus: .time(trait)).map(\.caption), ["1 error in 1 game"])
             for puzzle in [listed, try XCTUnwrap(book.newestUnsolved), try XCTUnwrap(book.trainingPick().first)] {
                 XCTAssertTrue(MistakeDrillModel(occurrence: puzzle).offersSpeedDrill)
             }
@@ -211,15 +214,57 @@ final class MistakeBookTests: XCTestCase {
         XCTAssertEqual(MistakeDrillModel.speedDrillTitle(isOn: true), "10 seconds: on")
     }
 
-    func testAWeekCountsItsOwnErrorsHoweverManyAreListed() {
+    /// Solved, and an older game with the same position analysed afterwards: the tab says solved,
+    /// so the widget must not wait for it. Solved once and missed again is a new mistake.
+    func testAPositionSolvedInItsNewestGameWaitsForNothing() {
+        let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+        let settled = book([mistake("a", fen: fen, daysAgo: 1, solved: true), mistake("b", fen: fen, daysAgo: 9)])
+        XCTAssertNil(settled.newestUnsolved)
+        XCTAssertTrue(settled.isAllClear)
+        XCTAssertEqual(settled.errors - settled.solved, 0)
+        XCTAssertEqual(settled.backlog.solved, 2)
+        let again = book([mistake("a", fen: fen, daysAgo: 1), mistake("b", fen: fen, daysAgo: 9, solved: true)])
+        XCTAssertEqual(again.newestUnsolved?.gameKey, "a")
+        XCTAssertEqual(again.errors - again.solved, 1)
+    }
+
+    /// Under a narrowing every card shows an error it asked for, newest first, and the weeks add
+    /// up to the label.
+    func testTheWeeksOfANarrowedListAddUpToItsLabel() {
+        let fens = ["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "8/8/8/8/8/8/8/K1k5 w - - 0 1"]
+        let rushed = MistakeClock(spent: 2, remaining: 200, lowTime: 30, base: 300)
+        let calm = MistakeClock(spent: 8, remaining: 200, lowTime: 30, base: 300)
+        let book = book([mistake("a", fen: fens[0], daysAgo: 0, clock: calm, solved: true),
+                         mistake("b", fen: fens[1], daysAgo: 0, clock: rushed),
+                         mistake("c", daysAgo: 7, clock: rushed),
+                         mistake("d", fen: fens[1], daysAgo: 8, clock: rushed),
+                         mistake("e", fen: fens[0], daysAgo: 30, clock: rushed),
+                         mistake("f", fen: fens[0], daysAgo: 40, clock: rushed)])
+        for focus in [MistakeFocus.time(.rushed), nil] {
+            let shown = book.shown(kind: nil, focus: focus)
+            let sections = book.sections(shown, focus: focus)
+            XCTAssertEqual(sections.reduce(0) { $0 + $1.errors.count }, book.shownCount(kind: nil, focus: focus))
+            XCTAssertEqual(shown.map(\.endTime), shown.map(\.endTime).sorted(by: >))
+            XCTAssertEqual(Set(sections.map(\.start)).count, sections.count, "a week has one heading")
+        }
+        let shown = book.shown(kind: nil, focus: .time(.rushed))
+        XCTAssertEqual(shown.map(\.gameKey), ["b", "c", "e"])
+        XCTAssertTrue(shown.allSatisfy { $0.has(.rushed) })
+        XCTAssertTrue(shown[2].isSolved, "a position is as solved as its newest error")
+        XCTAssertEqual(Set(shown[2].repeats.map(\.gameKey)), ["a", "f"], "a solve still counts for every game")
+        XCTAssertEqual(book.sections(shown, focus: .time(.rushed)).map(\.caption),
+                       ["2 errors in 2 games, 1 earlier", "1 error in 1 game", "2 errors in 2 games, 1 earlier"])
+    }
+
+    func testAWeekCountsWhatItsCardsStandForHoweverManyAreListed() {
         let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
         let book = book([mistake("a", fen: fen, daysAgo: 0), mistake("b", fen: fen, daysAgo: 0),
                          mistake("c", daysAgo: 0), mistake("d", fen: fen, daysAgo: 60)])
         let sections = book.sections(book.puzzles)
-        XCTAssertEqual(sections.map(\.caption), ["3 errors in 3 games"], "the one from two months ago is not this week's")
+        XCTAssertEqual(sections.map(\.caption), ["4 errors in 4 games, 1 earlier"], "the one from two months ago is said to be")
         let first = MistakeBook.prefix(1, of: sections)
         XCTAssertEqual(first.map(\.items.count), [1])
-        XCTAssertEqual(first.map(\.caption), ["3 errors in 3 games"], "a shortened list keeps the week's count")
+        XCTAssertEqual(first.map(\.caption), ["4 errors in 4 games, 1 earlier"], "a shortened list keeps the week's count")
     }
 
     /// What the widget opens: the drill must know the other games, or a solve counts for one.

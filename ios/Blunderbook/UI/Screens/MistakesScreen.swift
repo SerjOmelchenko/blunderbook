@@ -101,9 +101,8 @@ struct MistakesScreen: View {
         if gameKey != nil, game == nil { model.mistakesGameKey = nil; return }
         let games = (try? model.statistics.errorBreakdown(playerID: player.id, filters: model.filters, scope: model.scope,
                                                            gameKey: gameKey))?.games ?? 0
-        let every = (try? model.mistakeBook.occurrences(playerID: player.id, filters: model.filters,
-                                                        scope: model.scope)) ?? []
-        let loaded = MistakeBook(occurrences: gameKey.map { MistakeBook.errors(ofGame: $0, in: every) } ?? every)
+        let loaded = MistakeBook(occurrences: (try? model.mistakeBook.errors(playerID: player.id, filters: model.filters,
+                                                                              scope: model.scope, gameKey: gameKey)) ?? [])
         // A narrowing that no longer has errors cannot stay.
         let kind = selectedKind.flatMap { selected in loaded.backlog.kinds.contains { $0.category == selected } ? selected : nil }
         let keptFocus = focus.flatMap { loaded.count($0) > 0 && gameKey == nil ? $0 : nil }

@@ -855,6 +855,58 @@ final class PersistenceTests: XCTestCase {
         XCTAssertEqual(leadIn.moves, [Move.fromUCI("e2e4")!, Move.fromUCI("e7e5")!])
     }
 
+    /// The rings of a game open its own mistakes whatever the filters say: Games lists every
+    /// date, and the tab's default range is the last year.
+    func testOneGamesMistakesOpenWhateverTheFilters() throws {
+        let book = MistakeBookRepository(database: database)
+        let player = try makePlayer("alice", providerID: "1")
+        let old = makeGame(index: 1, white: "alice", black: "bob", daysAgo: 500)
+        let recent = makeGame(index: 2, white: "alice", black: "carol", daysAgo: 1)
+        for game in [old, recent] {
+            try games.upsert([game])
+            try games.link(playerID: player.id, game: game, color: .white)
+            try analyses.save(makeAnalysis(for: game, deep: true))
+        }
+        var week = GameFilters.default
+        week.dateRange = .lastWeek
+        var black = GameFilters.default
+        black.dateRange = .allTime
+        black.colors = [.black]
+        var unrated = GameFilters.default
+        unrated.dateRange = .allTime
+        unrated.includeRated = false
+        for (name, filters) in [("last year", GameFilters.default), ("last week", week), ("black", black), ("unrated", unrated)] {
+            XCTAssertFalse(try book.occurrences(playerID: player.id, filters: filters, scope: .allDownloaded)
+                .contains { $0.gameKey == old.gameKey }, "\(name) leaves the old game out")
+            let errors = try book.errors(playerID: player.id, filters: filters, scope: .allDownloaded, gameKey: old.gameKey)
+            XCTAssertEqual(errors.map(\.gameKey), [old.gameKey], name)
+        }
+        let error = try XCTUnwrap(try book.errors(playerID: player.id, filters: .default, scope: .allDownloaded,
+                                                  gameKey: old.gameKey).first)
+        XCTAssertEqual(error.repeats.map(\.gameKey), [recent.gameKey], "and still know the same position in the view")
+        XCTAssertEqual(try book.errors(playerID: player.id, filters: .default, scope: .allDownloaded).map(\.gameKey),
+                       [recent.gameKey], "the whole list keeps to the filters")
+    }
+
+    /// "Solve N more" after one game's session: the next puzzles know the other games too.
+    func testTheNextSessionOfOneGameKnowsTheOtherGames() throws {
+        let book = MistakeBookRepository(database: database)
+        let player = try makePlayer("alice", providerID: "1")
+        let pair = [makeGame(index: 1, white: "alice", black: "bob", daysAgo: 1),
+                    makeGame(index: 2, white: "alice", black: "carol", daysAgo: 2)]
+        for game in pair {
+            try games.upsert([game])
+            try games.link(playerID: player.id, game: game, color: .white)
+            try analyses.save(makeAnalysis(for: game, deep: true))
+        }
+        let next = try book.nextSession(after: [], playerID: player.id, filters: .default, scope: .allDownloaded,
+                                        gameKey: pair[0].gameKey)
+        XCTAssertEqual(next.map(\.gameKey), [pair[0].gameKey])
+        XCTAssertEqual(next.first?.repeats.map(\.gameKey), [pair[1].gameKey])
+        XCTAssertTrue(try book.nextSession(after: next, playerID: player.id, filters: .default, scope: .allDownloaded,
+                                           gameKey: pair[0].gameKey).isEmpty, "what was drilled stays out")
+    }
+
     func testAnIgnoredMistakeCountsAsDealtWithInGames() throws {
         let book = MistakeBookRepository(database: database)
         let player = try makePlayer("alice", providerID: "1")

@@ -405,6 +405,11 @@ struct MistakeDrillScreen: View {
     @State private var drill: MistakeDrillModel
     @State private var results: [DrillResult?]
     @State private var isShowingResult = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// What the lines under the board need, growing with the text: two lines of status and two of
+    /// a hint, or, once finished, the status and the two lines to compare.
+    @ScaledMetric(relativeTo: .subheadline) private var feedbackText: CGFloat = 78
+    @ScaledMetric(relativeTo: .subheadline) private var feedbackResult: CGFloat = 118
     @State private var more: [MistakeOccurrence] = []
     @State private var shake = 0
     /// Set for a sample mistake in the Mistakes preview: solving it is reported here instead of
@@ -454,7 +459,7 @@ struct MistakeDrillScreen: View {
         .clipped()
         .screenBackground()
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !isShowingResult, !space.isSideBySide {
+            if !isShowingResult, !isSideBySide {
                 controls.readableColumn(Layout.largeColumn, margin: Layout.contentInset * 2)
             }
         }
@@ -486,9 +491,39 @@ struct MistakeDrillScreen: View {
 
     // MARK: Puzzle
 
+    private var isLargeText: Bool { dynamicTypeSize.isAccessibilitySize }
+    private var isSideBySide: Bool { space.isSideBySide && !isLargeText }
+
+    /// A line of the puzzle's words, or a column of them when the text is too large for a line.
+    private func line(spacing: CGFloat, @ViewBuilder content: () -> some View) -> some View {
+        let layout = isLargeText ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: spacing))
+        return layout(content)
+    }
+
     @ViewBuilder
     private var puzzle: some View {
-        if space.isSideBySide {
+        if isLargeText {
+            // Text this large cannot share one screen with a full-size board: scroll instead, the
+            // board first.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    SpeedBar(deadline: drill.deadline, timedOut: drill.timedOut, isOn: drill.offersSpeedDrill && speedDrill)
+                        .padding(.bottom, 6)
+                    if drill.isAvailable {
+                        board
+                        feedback
+                            .padding(.vertical, 12)
+                    } else {
+                        unreadable
+                    }
+                    header
+                        .padding(.bottom, 16)
+                }
+                .readableColumn(Layout.largeColumn, margin: Layout.contentInset * 2)
+                .padding(.horizontal, space.isCompact ? Layout.gutter : 0)
+            }
+            .scrollIndicators(.hidden)
+        } else if isSideBySide {
             sideBySidePuzzle
         } else if space.isCompact {
             VStack(alignment: .leading, spacing: 0) {
@@ -575,14 +610,14 @@ struct MistakeDrillScreen: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
+            line(spacing: 8) {
                 Text("\(occurrence.moveNumberLabel) \(occurrence.san)")
                     .font(.headline)
                     .foregroundStyle(Palette.ink)
                 if let severity = occurrence.severity {
                     Badge(text: severity.label, tone: severity.color)
                 }
-                Spacer(minLength: 0)
+                if !isLargeText { Spacer(minLength: 0) }
                 if occurrence.isSolved || isSolvedNow {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(Palette.best)
@@ -593,9 +628,9 @@ struct MistakeDrillScreen: View {
             Text("You played the red arrow here against \(occurrence.opponent). Find a better move for \(drill.mover.name).")
                 .font(.footnote)
                 .foregroundStyle(Palette.inkSecondary)
-                .lineLimit(2)
+                .lineLimit(isLargeText ? nil : dynamicTypeSize >= .xxLarge ? 3 : 2)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
+            line(spacing: 10) {
                 if !occurrence.kinds.isEmpty { MistakeKindLabels(kinds: occurrence.kinds) }
                 if let spent = occurrence.clock?.spent {
                     SpentLabel(spent: spent, isRushed: occurrence.has(.rushed), isShort: occurrence.has(.timeTrouble))
@@ -657,13 +692,9 @@ struct MistakeDrillScreen: View {
 
     /// Another session's worth, leaving out what this one drilled.
     private func nextPick() -> [MistakeOccurrence] {
-        guard let player = model.selectedPlayer,
-              let occurrences = try? model.mistakeBook.occurrences(playerID: player.id, filters: model.filters,
-                                                                   scope: model.scope, gameKey: model.mistakesGameKey)
-        else { return [] }
-        let done = Set(queue.map(\.id))
-        return MistakeBook(occurrences: occurrences).trainingPick(count: 5 + queue.count).filter { !done.contains($0.id) }
-            .prefix(5).map { $0 }
+        guard let player = model.selectedPlayer else { return [] }
+        return (try? model.mistakeBook.nextSession(after: queue, playerID: player.id, filters: model.filters,
+                                                   scope: model.scope, gameKey: model.mistakesGameKey)) ?? []
     }
 
     private func startMore() {
@@ -680,7 +711,8 @@ struct MistakeDrillScreen: View {
 
     // MARK: Feedback
 
-    /// Under the board, always the same height so the board never moves.
+    /// Under the board, the same height all through a puzzle so the board never moves; free to
+    /// grow where the screen scrolls.
     private var feedback: some View {
         VStack(alignment: .leading, spacing: 8) {
             status
@@ -692,7 +724,8 @@ struct MistakeDrillScreen: View {
                 Label(hint, systemImage: "lightbulb")
                     .font(.footnote)
                     .foregroundStyle(Palette.brand)
-                    .lineLimit(2)
+                    .lineLimit(isLargeText ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
                     .transition(.opacity.combined(with: .offset(y: 6)))
             } else if drill.hintLevel == 1 {
                 Label("The piece to move is ringed.", systemImage: "lightbulb")
@@ -702,7 +735,12 @@ struct MistakeDrillScreen: View {
             }
             Spacer(minLength: 0)
         }
-        .frame(height: 118, alignment: .topLeading)
+        .frame(height: isLargeText ? nil : feedbackHeight, alignment: .topLeading)
+    }
+
+    private var feedbackHeight: CGFloat {
+        guard drill.offersSpeedDrill else { return feedbackResult }
+        return max(feedbackResult, feedbackText + Layout.minimumTarget + 16)
     }
 
     /// Ten seconds for a mistake made against the clock; the choice is kept for the next one.
@@ -714,10 +752,11 @@ struct MistakeDrillScreen: View {
             Label(MistakeDrillModel.speedDrillTitle(isOn: speedDrill), systemImage: speedDrill ? "stopwatch.fill" : "stopwatch")
                 .font(.subheadline.weight(.semibold))
                 .contentTransition(.symbolEffect(.replace))
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.horizontal, 14)
-                .frame(height: Layout.minimumTarget)
+                .lineLimit(isLargeText ? 2 : 1)
+                .multilineTextAlignment(.leading)
+                .padding(.horizontal, isLargeText ? 22 : 14)
+                .padding(.vertical, isLargeText ? 6 : 0)
+                .frame(minHeight: Layout.minimumTarget)
                 .background(Capsule().fill(Palette.brand.opacity(speedDrill ? 0.28 : 0.14)))
                 .contentShape(Capsule())
         }
@@ -727,7 +766,9 @@ struct MistakeDrillScreen: View {
     }
 
     private var status: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        let layout = isLargeText ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        return layout {
             switch drill.phase {
             case .leadIn:
                 Image(systemName: "play.circle").foregroundStyle(Palette.inkSecondary)
@@ -756,7 +797,7 @@ struct MistakeDrillScreen: View {
                      ?? "The review kept no engine move for this position.")
                     .foregroundStyle(Palette.ink)
             }
-            Spacer(minLength: 0)
+            if !isLargeText { Spacer(minLength: 0) }
             if drill.timedOut, !drill.isFinished {
                 Text("Time")
                     .font(.caption.weight(.bold))
@@ -768,7 +809,8 @@ struct MistakeDrillScreen: View {
             }
         }
         .font(.subheadline)
-        .lineLimit(2)
+        .lineLimit(isLargeText ? nil : 2)
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
     }
 
@@ -788,14 +830,29 @@ struct MistakeDrillScreen: View {
 
     // MARK: Controls
 
+    @ViewBuilder
     private var controls: some View {
-        HStack(spacing: 12) {
+        if isLargeText {
+            ViewThatFits(in: .horizontal) {
+                controlRow(HStackLayout(spacing: 12), spacer: true)
+                controlRow(VStackLayout(alignment: .leading, spacing: 8), spacer: false)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else {
+            controlRow(HStackLayout(spacing: 12), spacer: true)
+        }
+    }
+
+    private func controlRow(_ layout: some SwiftUI.Layout, spacer: Bool) -> some View {
+        layout {
             if onSampleSolved == nil {
                 NavigationLink(value: Route.game(gameKey: occurrence.gameKey, ply: occurrence.ply)) {
                     Text("Open game")
                         .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 18)
-                        .frame(height: Layout.minimumTarget)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .padding(.horizontal, buttonInset)
+                        .frame(minHeight: Layout.minimumTarget)
                         .background(Capsule().fill(Color.white.opacity(0.08)))
                         .contentShape(Capsule())
                 }
@@ -803,7 +860,7 @@ struct MistakeDrillScreen: View {
                 .foregroundStyle(Palette.ink)
             }
 
-            Spacer(minLength: 12)
+            if spacer { Spacer(minLength: 0) }
 
             Group {
                 switch drill.phase {
@@ -827,6 +884,9 @@ struct MistakeDrillScreen: View {
         .background(Palette.background)
     }
 
+    /// Tighter around larger text, so three buttons still fit one row of a small phone.
+    private var buttonInset: CGFloat { dynamicTypeSize >= .xxLarge && !isLargeText ? 11 : 18 }
+
     private var continueTitle: String {
         guard isSession else { return "Done" }
         return index + 1 < queue.count ? "Next" : "Finish"
@@ -840,8 +900,10 @@ struct MistakeDrillScreen: View {
         Button(action: action) {
             Text(title)
                 .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 18)
-                .frame(height: Layout.minimumTarget)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, buttonInset)
+                .frame(minHeight: Layout.minimumTarget)
                 .background(Capsule().fill(Color.white.opacity(0.08)))
                 .contentShape(Capsule())
         }
@@ -853,9 +915,11 @@ struct MistakeDrillScreen: View {
         Button(action: action) {
             Text(title)
                 .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .foregroundStyle(Palette.onBrand)
-                .padding(.horizontal, 22)
-                .frame(height: Layout.minimumTarget)
+                .padding(.horizontal, buttonInset + 4)
+                .frame(minHeight: Layout.minimumTarget)
                 .background(Capsule().fill(Palette.brand))
                 .contentShape(Capsule())
         }
@@ -937,6 +1001,8 @@ struct ComparePanel: View {
     let bestSAN: String?
     let shown: MistakeDrillModel.Line?
     let play: (MistakeDrillModel.Line) -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .caption) private var labelWidth: CGFloat = 76
 
     private var gameScore: EngineScore { occurrence.scoreAfter.fromWhite(to: occurrence.color) }
     private var bestScore: EngineScore { occurrence.scoreBefore.fromWhite(to: occurrence.color) }
@@ -961,9 +1027,11 @@ struct ComparePanel: View {
                 Text(label)
                     .font(.caption)
                     .foregroundStyle(Palette.inkSecondary)
-                    .frame(width: 76, alignment: .leading)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                    .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : labelWidth, alignment: .leading)
                 Text(san)
                     .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
                     .foregroundStyle(Palette.ink)
                 Spacer(minLength: 6)
                 Text(MistakeOccurrence.short(score))
@@ -972,7 +1040,7 @@ struct ComparePanel: View {
                     .foregroundStyle(tint)
             }
             .padding(.horizontal, 10)
-            .frame(height: 32)
+            .frame(minHeight: 32)
             .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(isShown ? tint.opacity(0.12) : Color.white.opacity(0.04)))
             .contentShape(Rectangle())

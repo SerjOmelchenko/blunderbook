@@ -873,7 +873,6 @@ struct SwipeRow<Content: View>: View {
 
     @State private var offset: CGFloat = 0
     @State private var isOpen = false
-    @State private var isHorizontal: Bool?
     private let actionWidth: CGFloat = 78
 
     private var revealWidth: CGFloat { actionWidth * CGFloat(actions.count) }
@@ -913,31 +912,7 @@ struct SwipeRow<Content: View>: View {
                 }
         }
         .clipped()
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 14)
-                .onChanged { value in
-                    if isHorizontal == nil {
-                        isHorizontal = abs(value.translation.width) > abs(value.translation.height) * 1.4
-                    }
-                    guard isHorizontal == true else { return }
-                    let base = isOpen ? -revealWidth : 0
-                    let proposed = base + value.translation.width
-                    // Past the actions it gives, like a rubber band; it never goes right.
-                    offset = proposed < -revealWidth
-                        ? -revealWidth + (proposed + revealWidth) * 0.25
-                        : min(0, proposed)
-                }
-                .onEnded { value in
-                    defer { isHorizontal = nil }
-                    guard isHorizontal == true else { return }
-                    let base = isOpen ? -revealWidth : 0
-                    let projected = base + value.predictedEndTranslation.width
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
-                        isOpen = projected < -revealWidth / 2
-                        offset = isOpen ? -revealWidth : 0
-                    }
-                }
-        )
+        .modifier(SidewaysDrag(changed: drag, ended: endDrag))
         .accessibilityActions {
             ForEach(actions) { action in
                 Button(action.title, action: action.run)
@@ -945,10 +920,90 @@ struct SwipeRow<Content: View>: View {
         }
     }
 
+    private func drag(_ translation: CGFloat) {
+        let proposed = (isOpen ? -revealWidth : 0) + translation
+        // Past the actions it gives, like a rubber band; it never goes right.
+        offset = proposed < -revealWidth
+            ? -revealWidth + (proposed + revealWidth) * 0.25
+            : min(0, proposed)
+    }
+
+    private func endDrag(_ predictedTranslation: CGFloat) {
+        let projected = (isOpen ? -revealWidth : 0) + predictedTranslation
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+            isOpen = projected < -revealWidth / 2
+            offset = isOpen ? -revealWidth : 0
+        }
+    }
+
     private func close() {
         withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
             isOpen = false
             offset = 0
+        }
+    }
+}
+
+/// A drag across a row, leaving the list to scroll. A SwiftUI drag inside a scroll view keeps
+/// every drag that starts slowly on a row to itself, up and down ones too, and the list stands
+/// still; a recogniser that only begins sideways does not.
+private struct SidewaysDrag: ViewModifier {
+    let changed: (CGFloat) -> Void
+    /// With where the drag was heading.
+    let ended: (CGFloat) -> Void
+    @State private var isSideways: Bool?
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.gesture(SidewaysPan(changed: changed, ended: ended))
+        } else {
+            content.simultaneousGesture(
+                DragGesture(minimumDistance: 14)
+                    .onChanged { value in
+                        if isSideways == nil {
+                            isSideways = abs(value.translation.width) > abs(value.translation.height) * 1.4
+                        }
+                        if isSideways == true { changed(value.translation.width) }
+                    }
+                    .onEnded { value in
+                        if isSideways == true { ended(value.predictedEndTranslation.width) }
+                        isSideways = nil
+                    }
+            )
+        }
+    }
+}
+
+@available(iOS 18.0, *)
+private struct SidewaysPan: UIGestureRecognizerRepresentable {
+    let changed: (CGFloat) -> Void
+    let ended: (CGFloat) -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
+            let velocity = pan.velocity(in: pan.view)
+            return abs(velocity.x) > abs(velocity.y) * 1.4
+        }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+        let translation = pan.translation(in: pan.view).x
+        switch pan.state {
+        case .began, .changed: changed(translation)
+        // A fifth of a second on, about where a finger lifted at this speed was heading.
+        case .ended: ended(translation + pan.velocity(in: pan.view).x * 0.2)
+        case .cancelled, .failed: ended(0)
+        default: break
         }
     }
 }

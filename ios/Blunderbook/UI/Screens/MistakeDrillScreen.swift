@@ -673,8 +673,8 @@ struct MistakeDrillScreen: View {
         if index < results.count {
             withAnimation(.smooth(duration: 0.4)) { results[index] = result }
         }
-        guard onSampleSolved == nil else { return }
-        try? model.mistakeBook.record([occurrence.ref] + occurrence.repeats, result: result)
+        guard onSampleSolved == nil, let player = model.selectedPlayer else { return }
+        try? model.mistakeBook.record([occurrence.ref] + occurrence.repeats, playerID: player.id, result: result)
         model.touch()
         if isSession, index == queue.count - 1 { more = nextPick() }
     }

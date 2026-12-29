@@ -406,7 +406,8 @@ struct GamesScreen: View {
 
     @ViewBuilder
     private var emptyState: some View {
-        switch GamesEmptyReason(savedOnly: segment == .saved, player: model.selectedPlayer, isRefreshing: model.isRefreshing) {
+        switch GamesEmptyReason(savedOnly: segment == .saved, player: model.selectedPlayer,
+                                isRefreshing: model.isRefreshing) {
         case .nothingAnalysed:
             EmptyState(symbol: "bookmark",
                        title: "No analysed games yet",
@@ -554,6 +555,7 @@ struct FiltersSheet: View {
 enum GamesEmptyReason: Equatable {
     case nothingAnalysed, stillDownloading, offline, noMatch
 
+    /// `isRefreshing` is about `player`, not about any download.
     init(savedOnly: Bool, player: TrackedPlayer?, isRefreshing: Bool) {
         if savedOnly {
             self = .nothingAnalysed

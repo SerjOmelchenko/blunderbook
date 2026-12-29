@@ -746,7 +746,7 @@ final class PersistenceTests: XCTestCase {
 
         let earlier = try XCTUnwrap(try games.entry(playerID: player.id, gameKey: recent.gameKey))
         XCTAssertEqual(try XCTUnwrap(earlier.accuracy30Days), 80, accuracy: 0.001, "later games never count")
-        XCTAssertFalse(earlier.allMistakesSolved)
+        XCTAssertTrue(earlier.allMistakesSolved, "the same position, solved in the newest game")
 
         let queued = try XCTUnwrap(try games.entry(playerID: player.id, gameKey: waiting.gameKey))
         XCTAssertTrue(queued.isQueued)
@@ -827,7 +827,7 @@ final class PersistenceTests: XCTestCase {
         XCTAssertEqual(card.openingName, "Scotch Game")
 
         let now = Date()
-        try book.record([card.ref], result: .clean, at: now)
+        try book.record([card.ref], playerID: player.id, result: .clean, at: now)
         found = try book.occurrences(playerID: player.id, filters: filters, scope: .allDownloaded)
         var review = try XCTUnwrap(found.first?.review)
         XCTAssertTrue(try XCTUnwrap(found.first).isSolved, "a solve marks it solved")
@@ -836,7 +836,7 @@ final class PersistenceTests: XCTestCase {
         XCTAssertEqual(review.firstResult, "clean")
         XCTAssertEqual(try XCTUnwrap(review.dueAt).timeIntervalSince(now), 3 * 86_400, accuracy: 1)
 
-        try book.record([card.ref], result: .revealed, at: now)
+        try book.record([card.ref], playerID: player.id, result: .revealed, at: now)
         found = try book.occurrences(playerID: player.id, filters: filters, scope: .allDownloaded)
         review = try XCTUnwrap(found.first?.review)
         XCTAssertEqual(review.drills, 2)
@@ -905,6 +905,151 @@ final class PersistenceTests: XCTestCase {
         XCTAssertEqual(next.first?.repeats.map(\.gameKey), [pair[1].gameKey])
         XCTAssertTrue(try book.nextSession(after: next, playerID: player.id, filters: .default, scope: .allDownloaded,
                                            gameKey: pair[0].gameKey).isEmpty, "what was drilled stays out")
+    }
+
+    // MARK: One rule for solved
+
+    /// Asserts that every place that shows or counts the position these games share says the
+    /// same: solved, or waiting to be.
+    private func assertEveryPlaceSays(solved: Bool, _ player: TrackedPlayer, _ games: [GameRecord],
+                                      filters: GameFilters = .default, line: UInt = #line) throws {
+        let book = MistakeBookRepository(database: database)
+        func same(_ actual: Bool, _ place: String) { XCTAssertEqual(actual, solved, place, line: line) }
+
+        // The Mistakes tab: the card, the rings and figures at the top, the kinds.
+        let errors = try book.errors(playerID: player.id, filters: filters, scope: .allDownloaded)
+        let tab = MistakeBook(occurrences: errors)
+        let card = try XCTUnwrap(tab.puzzles.first, line: line)
+        XCTAssertEqual(tab.puzzles.count, 1, "one position, one card", line: line)
+        same(card.isSolved, "card")
+        same(card.state() != .new, "card's state")
+        same(tab.isAllClear, "all clear")
+        XCTAssertEqual(tab.solved, solved ? tab.errors : 0, "figures", line: line)
+        XCTAssertTrue(tab.backlog.kinds.allSatisfy { $0.solved == (solved ? $0.count : 0) }, "kinds", line: line)
+
+        // Narrowed lists.
+        let opening = try XCTUnwrap(OpeningFamily.name(card.openingName))
+        for (kind, focus) in [(MistakeCategory.pattern(.undefendedPiece), nil), (nil, MistakeFocus.opening(opening)), (nil, .repeated)] {
+            let shown = tab.shown(kind: kind, focus: focus)
+            if focus == .repeated, tab.errors == 1 { continue }
+            XCTAssertEqual(shown.count, 1, line: line)
+            for item in shown {
+                same(item.isSolved, "narrowed list")
+                XCTAssertEqual(item.state(), card.state(), "narrowed list's state", line: line)
+            }
+        }
+
+        // What the training button and the next session drill.
+        same(tab.trainingPick().isEmpty, "Solve N")
+        same(try book.nextSession(after: [], playerID: player.id, filters: filters, scope: .allDownloaded).isEmpty, "next session")
+
+        // The widget: how many wait, and which it opens (`WidgetSupport`).
+        XCTAssertEqual(tab.errors - tab.solved, solved ? 0 : tab.errors, "widget's count", line: line)
+        same(tab.newestUnsolved == nil, "widget's mistake")
+
+        // Each game: its own list, its session, its rings in Games.
+        let page = try self.games.page(playerID: player.id, filters: .init(dateRange: .allTime), scope: .allDownloaded)
+        for game in games {
+            let one = MistakeBook(occurrences: try book.errors(playerID: player.id, filters: filters, scope: .allDownloaded,
+                                                               gameKey: game.gameKey))
+            let error = try XCTUnwrap(one.puzzles.first, line: line)
+            same(error.isSolved, "one game's list")
+            XCTAssertEqual(error.state(), card.state(), "one game's state", line: line)
+            XCTAssertEqual(error.review, card.review, "one game's drills", line: line)
+            same(one.trainingPick().isEmpty, "one game's Solve N")
+            same(try book.nextSession(after: [], playerID: player.id, filters: filters, scope: .allDownloaded,
+                                      gameKey: game.gameKey).isEmpty, "one game's next session")
+            let entry = try XCTUnwrap(try self.games.entry(playerID: player.id, gameKey: game.gameKey), line: line)
+            XCTAssertEqual(entry.errorCount, 1, line: line)
+            same(entry.allMistakesSolved, "rings")
+            if let row = page.first(where: { $0.game.gameKey == game.gameKey }) { same(row.allMistakesSolved, "rings in the list") }
+        }
+
+        // The statistics behind Analytics, which count errors, solved or not.
+        for game in games {
+            let backlog = try statistics.mistakeBacklog(playerID: player.id, filters: filters, scope: .allDownloaded,
+                                                        gameKey: game.gameKey)
+            XCTAssertEqual(backlog.errors, 1, "backlog", line: line)
+            XCTAssertEqual(backlog.solved, solved ? 1 : 0, "backlog", line: line)
+            XCTAssertEqual(try statistics.occurrences(playerID: player.id, filters: filters, scope: .allDownloaded,
+                                                      gameKey: game.gameKey).map(\.isSolved), [solved], "occurrences", line: line)
+        }
+    }
+
+    private func analyse(_ game: GameRecord, for player: TrackedPlayer) throws {
+        try games.upsert([game])
+        try games.link(playerID: player.id, game: game, color: .white)
+        try analyses.save(makeAnalysis(for: game, deep: true))
+    }
+
+    func testARepeatedPositionStandsWhereItsNewestErrorDoesEverywhere() throws {
+        let player = try makePlayer("alice", providerID: "1")
+        let new = makeGame(index: 1, white: "alice", black: "bob", daysAgo: 1)
+        let old = makeGame(index: 2, white: "alice", black: "carol", daysAgo: 9)
+        for game in [new, old] { try analyse(game, for: player) }
+        try assertEveryPlaceSays(solved: false, player, [new, old])
+
+        // Older solved, newest not: missed again since.
+        try statistics.markSolved(gameKey: old.gameKey, ply: 0)
+        try assertEveryPlaceSays(solved: false, player, [new, old])
+    }
+
+    func testAPositionSolvedInItsNewestGameAloneIsSolvedEverywhere() throws {
+        let player = try makePlayer("alice", providerID: "1")
+        let new = makeGame(index: 1, white: "alice", black: "bob", daysAgo: 1)
+        let old = makeGame(index: 2, white: "alice", black: "carol", daysAgo: 9)
+        for game in [new, old] { try analyse(game, for: player) }
+        try statistics.markSolved(gameKey: new.gameKey, ply: 0)
+        try assertEveryPlaceSays(solved: true, player, [new, old])
+    }
+
+    func testAnOlderGameAnalysedAfterTheSolveIsSolvedEverywhere() throws {
+        let book = MistakeBookRepository(database: database)
+        let player = try makePlayer("alice", providerID: "1")
+        let new = makeGame(index: 1, white: "alice", black: "bob", daysAgo: 1)
+        let old = makeGame(index: 2, white: "alice", black: "carol", daysAgo: 9)
+        try analyse(new, for: player)
+        try book.record([MistakeRef(gameKey: new.gameKey, ply: 0)], playerID: player.id, result: .clean)
+        try analyse(old, for: player)
+        try assertEveryPlaceSays(solved: true, player, [new, old])
+
+        // And a newer game with the same slip brings it back everywhere, until it is solved.
+        let newest = makeGame(index: 3, white: "alice", black: "dan", daysAgo: 0.1)
+        try analyse(newest, for: player)
+        try assertEveryPlaceSays(solved: false, player, [newest, new, old])
+        try book.record([MistakeRef(gameKey: old.gameKey, ply: 0)], playerID: player.id, result: .clean)
+        try assertEveryPlaceSays(solved: true, player, [newest, new, old])
+    }
+
+    /// The filters choose what is listed, never what is solved: the newest game may be in
+    /// another time class, or out of the dates.
+    func testTheFiltersDoNotChangeWhatIsSolved() throws {
+        let book = MistakeBookRepository(database: database)
+        let player = try makePlayer("alice", providerID: "1")
+        let blitz = makeGame(index: 1, white: "alice", black: "bob", daysAgo: 1, timeClass: .blitz)
+        let rapid = makeGame(index: 2, white: "alice", black: "carol", daysAgo: 9)
+        for game in [blitz, rapid] { try analyse(game, for: player) }
+        try assertEveryPlaceSays(solved: false, player, [blitz, rapid])
+        // Solved from the Rapid list, whose card does not know the blitz game.
+        let card = try XCTUnwrap(try book.errors(playerID: player.id, filters: .default, scope: .allDownloaded).first)
+        XCTAssertEqual(card.gameKey, rapid.gameKey)
+        try book.record([card.ref] + card.repeats, playerID: player.id, result: .clean)
+        try assertEveryPlaceSays(solved: true, player, [blitz, rapid])
+        try assertEveryPlaceSays(solved: true, player, [blitz, rapid], filters: GameFilters(timeClass: .blitz))
+    }
+
+    func testAnIgnoredErrorSettlesNothing() throws {
+        let book = MistakeBookRepository(database: database)
+        let player = try makePlayer("alice", providerID: "1")
+        let new = makeGame(index: 1, white: "alice", black: "bob", daysAgo: 1)
+        let old = makeGame(index: 2, white: "alice", black: "carol", daysAgo: 9)
+        try analyse(new, for: player)
+        try book.setIgnored([MistakeRef(gameKey: new.gameKey, ply: 0)], true)
+        try analyse(old, for: player)
+        try assertEveryPlaceSays(solved: false, player, [old])
+        XCTAssertTrue(try XCTUnwrap(try games.entry(playerID: player.id, gameKey: new.gameKey)).allMistakesSolved)
+        try statistics.markSolved(gameKey: old.gameKey, ply: 0)
+        try assertEveryPlaceSays(solved: true, player, [old])
     }
 
     func testAnIgnoredMistakeCountsAsDealtWithInGames() throws {

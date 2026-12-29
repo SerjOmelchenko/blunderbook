@@ -300,13 +300,24 @@ struct MistakesContent: View {
         items.firstIndex { $0.id == occurrence.id } ?? 0
     }
 
-    private func row(_ occurrence: MistakeOccurrence) -> some View {
-        SwipeRow(actions: actions(for: occurrence)) {
-            Button { navigate(.mistakeDrill(occurrence)) } label: {
-                MistakeCard(occurrence: occurrence).padding(.horizontal, 16)
-            }
-            .buttonStyle(.plain)
+    @ViewBuilder
+    private func swipeable(_ occurrence: MistakeOccurrence) -> some View {
+        let card = Button { navigate(.mistakeDrill(occurrence)) } label: {
+            MistakeCard(occurrence: occurrence).padding(.horizontal, 16)
         }
+        .buttonStyle(.plain)
+        if #available(iOS 18.0, *) {
+            SwipeRow(actions: actions(for: occurrence)) { card }
+        } else {
+            // No swipe that leaves the list free to scroll there; the long press has the actions.
+            card.accessibilityActions {
+                ForEach(actions(for: occurrence)) { action in Button(action.title, action: action.run) }
+            }
+        }
+    }
+
+    private func row(_ occurrence: MistakeOccurrence) -> some View {
+        swipeable(occurrence)
         .contextMenu {
             ForEach(actions(for: occurrence)) { action in
                 Button(action.title, systemImage: action.symbol, action: action.run)

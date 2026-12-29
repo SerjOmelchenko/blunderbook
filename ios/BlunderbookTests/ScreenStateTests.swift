@@ -93,6 +93,71 @@ final class ScreenStateTests: XCTestCase {
         XCTAssertEqual(GamesEmptyReason(savedOnly: false, player: player, isRefreshing: false), .offline)
     }
 
+    /// A second player chosen while the first one's games download: theirs download at once, so
+    /// "arriving" is true, and the first one's go on afterwards.
+    @MainActor
+    func testAPlayerChosenDuringADownloadTakesOver() async throws {
+        let first = TrackedPlayer(username: "first", displayUsername: "First")
+        let second = TrackedPlayer(username: "second", displayUsername: "Second")
+        let names = [first.id: "first", second.id: "second"]
+        var onScreen = first
+        var log: [String] = []
+        var finished: Set<UUID> = []
+        let queue = RefreshQueue(preferred: { onScreen.id }) { id in
+            log.append("start \(names[id]!)")
+            while !finished.contains(id), !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
+            log.append((finished.contains(id) ? "end " : "stop ") + names[id]!)
+            return finished.contains(id)
+        }
+        func reason() -> GamesEmptyReason {
+            GamesEmptyReason(savedOnly: false, player: onScreen, isRefreshing: queue.includes(onScreen.id))
+        }
+        var firstReturned = false
+        let one = Task { await queue.refresh(first.id); firstReturned = true }
+        try await waitUntil { log == ["start first"] }
+        XCTAssertEqual(reason(), .stillDownloading)
+
+        onScreen = second
+        let two = Task { await queue.refresh(second.id) }
+        try await waitUntil { queue.current == second.id }
+        XCTAssertEqual(log, ["start first", "stop first", "start second"])
+        XCTAssertEqual(reason(), .stillDownloading)
+        // Asked for again, by another screen: joined, not started twice.
+        let again = Task { await queue.refresh(second.id) }
+        finished.insert(second.id)
+        await two.value
+        await again.value
+        XCTAssertEqual(reason(), .noMatch)
+
+        try await waitUntil { queue.current == first.id }
+        XCTAssertFalse(firstReturned, "whoever waits for the first one waits until it is all in")
+        finished.insert(first.id)
+        await one.value
+        XCTAssertEqual(log, ["start first", "stop first", "start second", "end second", "start first", "end first"])
+        XCTAssertNil(queue.current)
+        XCTAssertEqual(queue.waiting, [])
+    }
+
+    /// A refresh of a player who is not on screen interrupts nobody.
+    @MainActor
+    func testOnlyThePlayerOnScreenTakesOver() async throws {
+        let first = UUID(), other = UUID()
+        var log: [UUID] = [], finished = false
+        let queue = RefreshQueue(preferred: { first }) { id in
+            log.append(id)
+            while !finished, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
+            return finished
+        }
+        let one = Task { await queue.refresh(first) }
+        try await waitUntil { queue.current == first }
+        let two = Task { await queue.refresh(other) }
+        try await waitUntil { queue.waiting == [other] }
+        finished = true
+        await one.value
+        await two.value
+        XCTAssertEqual(log, [first, other])
+    }
+
     func testTheDeviceIsCalledByItsName() {
         XCTAssertEqual(DeviceName.name(for: .pad), "iPad")
         XCTAssertEqual(DeviceName.name(for: .phone), "iPhone")

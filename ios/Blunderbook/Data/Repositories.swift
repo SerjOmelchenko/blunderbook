@@ -340,8 +340,15 @@ final class GameRepository {
         """
 
     /// The columns of one Games list row: the game, the player's side of it, its preferred review,
-    /// and for a complete deep review the rolling accuracies and the error backlog.
-    private static let entryColumns = """
+    /// and for a complete deep review the rolling accuracies and the error backlog, as solved as
+    /// `SettledMistakes` says. Takes the player's id as its one parameter.
+    private static let entryColumns = "WITH " + SettledMistakes.tables + """
+        ,
+        solved_errors AS MATERIALIZED (
+            SELECT t.game_key AS game_key, COUNT(*) AS solved
+            FROM settled t JOIN solved_mistakes s ON s.game_key = t.by_game AND s.ply = t.by_ply
+            GROUP BY t.game_key
+        )
         SELECT g.*, pg.color AS pg_color, pg.outcome AS pg_outcome, pg.in_window AS pg_in_window,
                a.status AS a_status, a.policy_id AS a_policy,
                CASE pg.color WHEN 0 THEN a.white_accuracy ELSE a.black_accuracy END AS a_accuracy,
@@ -354,10 +361,10 @@ final class GameRepository {
                CASE WHEN \(isCompleteDeep) THEN (
                    SELECT COUNT(*) FROM move_labels l
                    WHERE l.analysis_id = a.id AND l.mover = pg.color AND l.severity IS NOT NULL
-                     AND (EXISTS (SELECT 1 FROM solved_mistakes s WHERE s.game_key = pg.game_key AND s.ply = l.ply)
-                          OR EXISTS (SELECT 1 FROM mistake_reviews r
-                                     WHERE r.game_key = pg.game_key AND r.ply = l.ply AND r.ignored = 1))
-               ) ELSE 0 END AS a_solved,
+                     AND EXISTS (SELECT 1 FROM mistake_reviews r
+                                 WHERE r.game_key = pg.game_key AND r.ply = l.ply AND r.ignored = 1)
+               ) + COALESCE((SELECT d.solved FROM solved_errors d WHERE d.game_key = pg.game_key), 0)
+               ELSE 0 END AS a_solved,
                EXISTS (SELECT 1 FROM queue_items q
                        WHERE q.game_key = pg.game_key AND q.state IN ('pending', 'running')) AS q_active
         """
@@ -412,7 +419,7 @@ final class GameRepository {
             LEFT JOIN analyses a ON a.id = (\(Self.preferredAnalysis))
             WHERE pg.player_id = ?
             """
-        var parameters: [SQLValue] = [AnalysisPolicy.identifier.sqlValue, playerID.sqlValue]
+        var parameters: [SQLValue] = [playerID.sqlValue, AnalysisPolicy.identifier.sqlValue, playerID.sqlValue]
         parameters.append(contentsOf: clause.parameters)
         sql += clause.sql
         sql += Self.statusClause(status: status, savedReviewsOnly: savedReviewsOnly)
@@ -432,7 +439,7 @@ final class GameRepository {
             LEFT JOIN analyses a ON a.id = (\(Self.preferredAnalysis))
             WHERE pg.player_id = ? AND pg.game_key = ?;
             """
-        return try database.queryOne(sql, [AnalysisPolicy.identifier.sqlValue, playerID.sqlValue, gameKey.sqlValue])
+        return try database.queryOne(sql, [playerID.sqlValue, AnalysisPolicy.identifier.sqlValue, playerID.sqlValue, gameKey.sqlValue])
             .flatMap(Self.listEntry)
     }
 

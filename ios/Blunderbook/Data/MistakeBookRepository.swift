@@ -90,6 +90,40 @@ struct DrillLeadIn: Equatable {
     var moves: [Move]
 }
 
+/// The one rule for what counts as solved, for every query that shows or counts it: a position
+/// missed in several games stands where its newest error stands, in every one of those games.
+/// The filters play no part, or two screens could answer differently about the same error.
+enum SettledMistakes {
+    /// Two common tables, taking the player's id as their one parameter. `settled` has a row for
+    /// each of the player's errors in deep-reviewed games, leaving out the ignored ones:
+    /// `by_game` and `by_ply` name the error whose solve and drills count for it. That is its own
+    /// unless another game has the same position (`MistakeOccurrence.positionKey`: the FEN
+    /// without its two move counters).
+    static let tables = """
+        own_errors AS MATERIALIZED (
+            SELECT pg.game_key AS game_key, l.ply AS ply, pg.end_time AS end_time,
+                   rtrim(rtrim(rtrim(rtrim(e.fen_before, '0123456789'), ' '), '0123456789'), ' ') AS position
+            FROM player_games pg
+            JOIN analyses a ON a.game_key = pg.game_key AND a.policy_id = '\(DeepReview.identifier)'
+                           AND a.status = 'complete'
+            JOIN move_labels l ON l.analysis_id = a.id AND l.mover = pg.color
+            JOIN move_evaluations e ON e.analysis_id = l.analysis_id AND e.ply = l.ply
+            LEFT JOIN mistake_reviews r ON r.game_key = pg.game_key AND r.ply = l.ply
+            WHERE pg.player_id = ? AND l.severity IS NOT NULL AND COALESCE(r.ignored, 0) = 0
+        ),
+        settled AS MATERIALIZED (
+            SELECT game_key, ply,
+                   CASE WHEN position = '' OR MIN(game_key) OVER same = MAX(game_key) OVER same THEN game_key
+                        ELSE FIRST_VALUE(game_key) OVER newest END AS by_game,
+                   CASE WHEN position = '' OR MIN(game_key) OVER same = MAX(game_key) OVER same THEN ply
+                        ELSE FIRST_VALUE(ply) OVER newest END AS by_ply
+            FROM own_errors
+            WINDOW same AS (PARTITION BY position),
+                   newest AS (PARTITION BY position ORDER BY end_time DESC, game_key DESC, ply ASC)
+        )
+        """
+}
+
 /// Every error in the Mistakes tab's view with all it shows: clock, lines, opening and how it
 /// has gone in drills. The tab works the rest out on screen (`MistakeBook`); deep reviews are
 /// few enough to load whole.
@@ -101,12 +135,14 @@ final class MistakeBookRepository {
     init(database: SQLiteDatabase) { self.database = database }
 
     /// The player's errors in deep-reviewed games, newest first, leaving out the ignored ones.
-    /// With `gameKey`, only that game's, whatever the filters.
+    /// With `gameKey`, only that game's, whatever the filters. Each is as solved and as drilled
+    /// as `SettledMistakes` says.
     func occurrences(playerID: UUID, filters: GameFilters, scope: PlanScope,
                      gameKey: String? = nil) throws -> [MistakeOccurrence] {
         let clause: (sql: String, parameters: [SQLValue]) = gameKey.map { (" AND pg.game_key = ?", [$0.sqlValue]) }
             ?? GameRepository.filterClause(filters: filters, scope: scope)
-        let sql = """
+        let sql = "WITH " + SettledMistakes.tables + """
+
             SELECT l.ply AS ply, e.san AS san, l.severity AS severity, l.phase AS phase,
                    l.explanation AS explanation, pg.game_key AS game_key, pg.end_time AS end_time,
                    pg.color AS color, pg.opening_name AS opening_name, e.fen_before AS fen_before, e.uci AS uci,
@@ -122,11 +158,13 @@ final class MistakeBookRepository {
             JOIN move_labels l ON l.analysis_id = a.id AND l.mover = pg.color
             JOIN move_evaluations e ON e.analysis_id = l.analysis_id AND e.ply = l.ply
             JOIN games g ON g.game_key = pg.game_key
-            LEFT JOIN solved_mistakes s ON s.game_key = pg.game_key AND s.ply = l.ply
-            LEFT JOIN mistake_reviews r ON r.game_key = pg.game_key AND r.ply = l.ply
-            WHERE pg.player_id = ? AND l.severity IS NOT NULL AND COALESCE(r.ignored, 0) = 0
-            """ + clause.sql + " ORDER BY pg.end_time DESC, l.ply ASC;"
-        let rows = try database.query(sql, [DeepReview.identifier.sqlValue, playerID.sqlValue] + clause.parameters)
+            JOIN settled t ON t.game_key = pg.game_key AND t.ply = l.ply
+            LEFT JOIN solved_mistakes s ON s.game_key = t.by_game AND s.ply = t.by_ply
+            LEFT JOIN mistake_reviews r ON r.game_key = t.by_game AND r.ply = t.by_ply
+            WHERE pg.player_id = ? AND l.severity IS NOT NULL
+            """ + clause.sql + " ORDER BY pg.end_time DESC, pg.game_key DESC, l.ply ASC;"
+        let rows = try database.query(sql, [playerID.sqlValue, DeepReview.identifier.sqlValue, playerID.sqlValue]
+                                      + clause.parameters)
         return rows.compactMap { row in
             guard let gameKey = row.string("game_key"), let ply = row.int("ply"),
                   let colorValue = row.int("color"), let color = PieceColor(rawValue: colorValue) else { return nil }
@@ -204,8 +242,10 @@ final class MistakeBookRepository {
 
     // MARK: Drills
 
-    /// Records one drill of each mistake. A solve also marks it solved, keeping the first date.
-    func record(_ refs: [MistakeRef], result: DrillResult, at date: Date = Date()) throws {
+    /// Records one drill of each mistake, and of the same position in the player's other games,
+    /// also those the filters leave out. A solve also marks it solved, keeping the first date.
+    func record(_ refs: [MistakeRef], playerID: UUID, result: DrillResult, at date: Date = Date()) throws {
+        let refs = try withCopies(of: refs, playerID: playerID)
         try database.transaction {
             for ref in refs {
                 let current = try database.queryOne("SELECT streak FROM mistake_reviews WHERE game_key = ? AND ply = ?;",
@@ -226,6 +266,24 @@ final class MistakeBookRepository {
                 }
             }
         }
+    }
+
+    /// `refs` and every other error of theirs that `SettledMistakes` settles together with them.
+    private func withCopies(of refs: [MistakeRef], playerID: UUID) throws -> [MistakeRef] {
+        var all: [MistakeRef] = []
+        for ref in refs where !all.contains(ref) {
+            let copies = try database.query("WITH " + SettledMistakes.tables + """
+
+                SELECT copy.game_key AS game_key, copy.ply AS ply
+                FROM settled t JOIN settled copy ON copy.by_game = t.by_game AND copy.by_ply = t.by_ply
+                WHERE t.game_key = ? AND t.ply = ?;
+                """, [playerID.sqlValue, ref.gameKey.sqlValue, ref.ply.sqlValue]).compactMap { row -> MistakeRef? in
+                guard let gameKey = row.string("game_key"), let ply = row.int("ply") else { return nil }
+                return MistakeRef(gameKey: gameKey, ply: ply)
+            }
+            all += ([ref] + copies.filter { $0 != ref }).filter { !all.contains($0) }
+        }
+        return all
     }
 
     /// Hides a mistake from the tab, or brings it back. An ignored mistake counts as dealt with

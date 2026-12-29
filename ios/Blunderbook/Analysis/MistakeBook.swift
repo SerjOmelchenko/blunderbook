@@ -82,6 +82,21 @@ extension MistakeOccurrence {
         }
     }
 
+    /// The order of every list of errors: by game, newest first, then by move.
+    func isNewer(than other: MistakeOccurrence) -> Bool {
+        if endTime != other.endTime { return endTime > other.endTime }
+        return gameKey != other.gameKey ? gameKey > other.gameKey : ply < other.ply
+    }
+
+    /// The same error, as solved and as drilled as `newest`, the newest one of its position.
+    func settled(by newest: MistakeOccurrence?) -> MistakeOccurrence {
+        guard let newest else { return self }
+        var error = self
+        error.solvedAt = newest.solvedAt
+        error.review = newest.review
+        return error
+    }
+
     /// Same pieces, side to move, castling and en passant: the same position in another game.
     var positionKey: String { fenBefore.split(separator: " ").prefix(4).joined(separator: " ") }
 }
@@ -230,8 +245,9 @@ struct MistakeBook {
 
     static let empty = MistakeBook(occurrences: [])
 
-    /// One game's errors out of `all`, each knowing the same position in the other games, so a
-    /// drill opened from the game is the one the whole list opens.
+    /// One game's errors out of `all`, each knowing the same position in the other games and
+    /// standing where its newest error stands, so a drill opened from the game is the one the
+    /// whole list opens.
     static func errors(ofGame gameKey: String, in all: [MistakeOccurrence]) -> [MistakeOccurrence] {
         let byPosition = Dictionary(grouping: all.filter { !$0.fenBefore.isEmpty }, by: \.positionKey)
         return all.filter { $0.gameKey == gameKey }.map { error in
@@ -241,7 +257,7 @@ struct MistakeBook {
             error.repeats = others.map(\.ref)
             error.repeatsSameMove = others.allSatisfy { $0.uci == error.uci }
             error.repeatsAgainstTheClock = others.contains(where: \.isAgainstTheClock)
-            return error
+            return error.settled(by: ([error] + others).min { $0.isNewer(than: $1) })
         }
     }
 
@@ -267,11 +283,9 @@ struct MistakeBook {
                 puzzle.repeatsSameMove = members.allSatisfy { occurrences[$0].uci == occurrence.uci }
                 puzzle.repeatsAgainstTheClock = members.contains { occurrences[$0].isAgainstTheClock }
                 hidden.formUnion(members)
-                // One rule for the list, the figures and the widget: a position is solved when
-                // its newest error is, even if an older game was analysed after that.
-                if let solvedAt = occurrence.solvedAt {
-                    for member in members where !occurrences[member].isSolved { occurrences[member].solvedAt = solvedAt }
-                }
+                // The rule of `SettledMistakes`: a position stands where its newest error does,
+                // in every game, even one analysed after the solve.
+                for member in members { occurrences[member] = occurrences[member].settled(by: occurrence) }
                 let errors = [occurrence] + members.map { occurrences[$0] }
                 for error in errors { repeatedErrors[error.id] = errors }
                 repeated += 1

@@ -225,7 +225,22 @@ final class MistakeBookTests: XCTestCase {
         XCTAssertEqual(settled.backlog.solved, 2)
         let again = book([mistake("a", fen: fen, daysAgo: 1), mistake("b", fen: fen, daysAgo: 9, solved: true)])
         XCTAssertEqual(again.newestUnsolved?.gameKey, "a")
-        XCTAssertEqual(again.errors - again.solved, 1)
+        XCTAssertEqual(again.errors - again.solved, 2, "missed again, it waits in both games")
+    }
+
+    /// The case a review found: solved in the tab, but New again in the older game's own list.
+    func testOneGamesErrorStandsWhereTheNewestDoes() throws {
+        let later = MistakeReview(drills: 1, streak: 1, firstResult: "clean", lastAt: now, dueAt: now.addingTimeInterval(3 * 86_400))
+        let every = [mistake("a", fen: ChessBoard.startFEN, daysAgo: 1, review: later, solved: true),
+                     mistake("b", fen: ChessBoard.startFEN, daysAgo: 9)]
+        // The opened game's errors come first in the list, whatever its date.
+        for list in [every, every.reversed()] {
+            let one = book(MistakeBook.errors(ofGame: "b", in: list))
+            let error = try XCTUnwrap(one.puzzles.first)
+            XCTAssertTrue(error.isSolved)
+            XCTAssertEqual(error.state(now: now, calendar: calendar), book(every).puzzles[0].state(now: now, calendar: calendar))
+            XCTAssertTrue(one.trainingPick().isEmpty)
+        }
     }
 
     /// Under a narrowing every card shows an error it asked for, newest first, and the weeks add

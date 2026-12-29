@@ -60,9 +60,6 @@ final class AppModel {
     var pendingLink: WidgetLink?
     /// The running app's model, for the shortcuts, which the system starts outside any view.
     static weak var current: AppModel?
-    var isRefreshing = false
-    var refreshProgress: RefreshProgress?
-    var refreshError: ProviderError?
     var bootError: String?
     /// Set when Stockfish could not be loaded. Analysis is unavailable while this is non-nil;
     /// there is no second engine to fall back to, and saved reviews stay readable regardless.
@@ -403,37 +400,49 @@ final class AppModel {
 
     // MARK: - Refresh
 
-    /// The refresh in flight. Owned here rather than by whichever view asked for it.
-    private var refreshTask: Task<Void, Never>?
+    /// Whose games are downloading, and whose are next.
+    @ObservationIgnored private(set) lazy var refreshQueue = RefreshQueue(
+        preferred: { [weak self] in self?.selectedPlayer?.id },
+        download: { [weak self] id in await self?.performRefresh(playerID: id) ?? true })
     /// Counts refreshes, so progress from an earlier one is never shown for a later one.
     private var refreshGeneration = 0
+    /// How far the running download is.
+    private var currentProgress: RefreshProgress?
+    /// Why a player's last refresh failed.
+    private var refreshErrors: [UUID: ProviderError] = [:]
 
-    /// Downloads new games for the selected player; concurrent calls join the one in flight.
+    // What the screens show is always about the player on them, never about another player whose
+    // games happen to be downloading.
+
+    /// True while the selected player's games are downloading, or about to: another player's
+    /// download makes way for theirs.
+    var isRefreshing: Bool { selectedPlayer.map { refreshQueue.includes($0.id) } ?? false }
+    var refreshProgress: RefreshProgress? {
+        refreshQueue.current != nil && refreshQueue.current == selectedPlayer?.id ? currentProgress : nil
+    }
+    var refreshError: ProviderError? { selectedPlayer.flatMap { refreshErrors[$0.id] } }
+
+    /// Downloads new games for the selected player, ahead of any other player's. Asking again for
+    /// the same player joins the download.
     ///
     /// Callers are views, and SwiftUI cancels `.task` and `.refreshable` work whenever a view
     /// disappears or is rebuilt — leaving the import screen, switching tabs, or the list swapping
-    /// its empty state for rows as games arrive. The download therefore runs in a task the model
-    /// owns and callers only wait for it: a caller's cancellation ends its wait, never the
-    /// download, which would otherwise stop before the free window is published.
+    /// its empty state for rows as games arrive. The download therefore runs in a task the queue
+    /// owns and callers only wait for it: a caller's cancellation never ends the download, which
+    /// would otherwise stop before the free window is published.
     func refreshSelectedPlayer() async {
-        if let refreshTask {
-            await refreshTask.value
-            return
-        }
-        let task = Task { @MainActor in
-            await self.performRefresh()
-            self.refreshTask = nil
-        }
-        refreshTask = task
-        await task.value
+        guard !isUsingFixtures, let player = selectedPlayer else { return }
+        await refreshQueue.refresh(player.id)
     }
 
-    private func performRefresh() async {
-        guard !isUsingFixtures else { return }
-        guard let player = selectedPlayer, !isRefreshing else { return }
-        isRefreshing = true
-        refreshError = nil
-        defer { isRefreshing = false }
+    /// How often the lists take in the games of a first download, in seconds.
+    private static let firstDownloadUpdates: TimeInterval = 3
+
+    /// False when another player's download took over before this one was complete.
+    private func performRefresh(playerID: UUID) async -> Bool {
+        // Gone if the player was removed while waiting.
+        guard let player = trackedPlayers.first(where: { $0.id == playerID }) else { return true }
+        refreshErrors[playerID] = nil
 
         var updated = player
         updated.status = .downloading
@@ -445,13 +454,29 @@ final class AppModel {
         // refresh has finished; those are dropped rather than left on screen.
         refreshGeneration &+= 1
         let generation = refreshGeneration
+        var shown = (games: 0, at: Date.distantPast)
         let outcome = await sync.refresh(player: player, scope: scope) { [weak self] progress in
             Task { @MainActor in
-                guard let self, self.isRefreshing, self.refreshGeneration == generation else { return }
-                self.refreshProgress = progress
+                guard let self, self.refreshGeneration == generation else { return }
+                self.currentProgress = progress
+                // A first download fills the lists as it goes; later ones only add a few games.
+                if player.lastSuccessfulRefresh == nil, progress.gamesStored > shown.games,
+                   Date().timeIntervalSince(shown.at) >= Self.firstDownloadUpdates {
+                    shown = (progress.gamesStored, Date())
+                    self.touch()
+                }
             }
         }
+        refreshGeneration &+= 1
+        currentProgress = nil
 
+        // Removed during the download: saving the result would bring the player back.
+        guard trackedPlayers.contains(where: { $0.id == playerID }) else { return true }
+        // Stopped for another player: no failure. What is stored stays, and the rest follows.
+        if Task.isCancelled, outcome.error != nil {
+            touch()
+            return false
+        }
         var result = player
         result.status = outcome.status
         result.lastChecked = Date()
@@ -462,10 +487,10 @@ final class AppModel {
         }
         try? players.save(result)
         if let error = outcome.error { UsageAnalytics.shared.track(.refreshFailed(error)) }
-        refreshError = outcome.error
-        refreshProgress = nil
+        refreshErrors[playerID] = outcome.error
         reloadPlayers()
         touch()
+        return true
     }
 
     // MARK: - Analysis actions

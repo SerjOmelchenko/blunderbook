@@ -867,6 +867,7 @@ struct SwipeAction: Identifiable {
 
 /// A row that slides left to show actions behind it. The drag only takes over once it is
 /// clearly sideways, so the list still scrolls under a finger moving up or down.
+@available(iOS 18.0, *)
 struct SwipeRow<Content: View>: View {
     let actions: [SwipeAction]
     @ViewBuilder var content: Content
@@ -912,7 +913,7 @@ struct SwipeRow<Content: View>: View {
                 }
         }
         .clipped()
-        .modifier(SidewaysDrag(changed: drag, ended: endDrag))
+        .gesture(SidewaysPan(changed: drag, ended: endDrag))
         .accessibilityActions {
             ForEach(actions) { action in
                 Button(action.title, action: action.run)
@@ -944,36 +945,9 @@ struct SwipeRow<Content: View>: View {
     }
 }
 
-/// A drag across a row, leaving the list to scroll. A SwiftUI drag inside a scroll view keeps
+/// A drag across a row that leaves the list to scroll. A SwiftUI drag inside a scroll view keeps
 /// every drag that starts slowly on a row to itself, up and down ones too, and the list stands
 /// still; a recogniser that only begins sideways does not.
-private struct SidewaysDrag: ViewModifier {
-    let changed: (CGFloat) -> Void
-    /// With where the drag was heading.
-    let ended: (CGFloat) -> Void
-    @State private var isSideways: Bool?
-
-    func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
-            content.gesture(SidewaysPan(changed: changed, ended: ended))
-        } else {
-            content.simultaneousGesture(
-                DragGesture(minimumDistance: 14)
-                    .onChanged { value in
-                        if isSideways == nil {
-                            isSideways = abs(value.translation.width) > abs(value.translation.height) * 1.4
-                        }
-                        if isSideways == true { changed(value.translation.width) }
-                    }
-                    .onEnded { value in
-                        if isSideways == true { ended(value.predictedEndTranslation.width) }
-                        isSideways = nil
-                    }
-            )
-        }
-    }
-}
-
 @available(iOS 18.0, *)
 private struct SidewaysPan: UIGestureRecognizerRepresentable {
     let changed: (CGFloat) -> Void

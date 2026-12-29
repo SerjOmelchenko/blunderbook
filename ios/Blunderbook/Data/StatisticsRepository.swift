@@ -466,9 +466,10 @@ final class StatisticsRepository {
                                                joins: Self.solvedJoin)
         var counts: [MistakeCategory: (count: Int, solved: Int)] = [:]
         var backlog = MistakeBacklog()
-        for row in try database.query("""
+        for row in try database.query("WITH " + SettledMistakes.tables + """
+
             SELECT l.tags AS tags, l.consequence AS consequence, s.solved_at IS NOT NULL AS solved
-            """ + from + " AND l.severity IS NOT NULL;", parameters) {
+            """ + from + " AND l.severity IS NOT NULL;", [playerID.sqlValue] + parameters) {
             let isSolved = row.bool("solved")
             backlog.errors += 1
             if isSolved { backlog.solved += 1 }
@@ -491,7 +492,12 @@ final class StatisticsRepository {
                                      consequence: Consequence(rawValue: row.string("consequence") ?? "") ?? .evaluationLoss)
     }
 
-    private static let solvedJoin = "LEFT JOIN solved_mistakes s ON s.game_key = pg.game_key AND s.ply = l.ply"
+    /// For a query that starts with `SettledMistakes.tables`. Ignored errors are not in there and
+    /// count by themselves.
+    private static let solvedJoin = """
+        LEFT JOIN settled t ON t.game_key = pg.game_key AND t.ply = l.ply
+        LEFT JOIN solved_mistakes s ON s.game_key = COALESCE(t.by_game, pg.game_key) AND s.ply = COALESCE(t.by_ply, l.ply)
+        """
 
     /// Records that the person found a better move for the mistake at `ply`. Solving it again
     /// keeps the first date.
@@ -534,7 +540,8 @@ final class StatisticsRepository {
             break
         }
 
-        let sql = """
+        let sql = "WITH " + SettledMistakes.tables + """
+
             SELECT l.ply AS ply, e.san AS san, l.severity AS severity, l.phase AS phase,
                    l.explanation AS explanation, pg.game_key AS game_key, pg.end_time AS end_time,
                    pg.color AS color, e.fen_before AS fen_before, e.uci AS uci,
@@ -542,9 +549,9 @@ final class StatisticsRepository {
                    l.best_move_san AS best_move_san, s.solved_at AS solved_at,
                    l.tags AS tags, l.consequence AS consequence,
                    CASE pg.color WHEN 0 THEN g.black_username ELSE g.white_username END AS opponent
-            """ + from + condition + " ORDER BY pg.end_time DESC, l.ply ASC LIMIT ? OFFSET ?;"
+            """ + from + condition + " ORDER BY pg.end_time DESC, pg.game_key DESC, l.ply ASC LIMIT ? OFFSET ?;"
 
-        return try database.query(sql, parameters + extra + [limit.sqlValue, offset.sqlValue]).compactMap { row in
+        return try database.query(sql, [playerID.sqlValue] + parameters + extra + [limit.sqlValue, offset.sqlValue]).compactMap { row in
             guard let gameKey = row.string("game_key"), let ply = row.int("ply"),
                   let colorValue = row.int("color"), let color = PieceColor(rawValue: colorValue) else { return nil }
             let moveNumber = ply / 2 + 1
